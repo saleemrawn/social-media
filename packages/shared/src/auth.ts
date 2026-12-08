@@ -1,0 +1,35 @@
+import { codePointLength } from './text.js';
+
+export const PASSWORD_MIN_LENGTH = 8;
+/** bcrypt ignores input past 72 bytes, so longer passwords are rejected outright. */
+export const PASSWORD_MAX_BYTES = 72;
+export const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const utf8 = new TextEncoder();
+
+export function passwordByteLength(value: string): number {
+  return utf8.encode(value).length;
+}
+
+export function validatePassword(value: string): string | null {
+  if (value.length === 0) return 'Password is required';
+  if (codePointLength(value) < PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
+  }
+  if (passwordByteLength(value) > PASSWORD_MAX_BYTES) return 'Password is too long';
+  return null;
+}
+
+/** Emails are stored lowercase; normalise any input before validating or comparing it. */
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function validateEmail(value: string): string | null {
+  const email = normalizeEmail(value);
+  if (email.length === 0) return 'Email is required';
+  if (email.length > EMAIL_MAX_LENGTH) return 'Email is too long';
+  if (!EMAIL_PATTERN.test(email)) return 'Enter a valid email address';
+  return null;
+}
