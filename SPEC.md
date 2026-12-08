@@ -1,0 +1,744 @@
+# Odin: Microblog Spec (v1)
+
+_(Working name; rename freely.)_
+
+## 1. Overview
+
+A text-first microblogging web app: users post short messages (≤280 chars), follow each other, reply in threads, and like posts. It is a personal/learning project, so the focus is on correctness, clean architecture and good tests, not scale. It is one responsive web app for desktop and mobile browsers.
+
+### Goals
+
+- Core microblog loop: post → follow → chronological feed → reply/like → notify.
+- Real-time updates over socket.io.
+- Privacy and safety basics: private accounts, blocking, rate limiting.
+- Well-tested end to end.
+
+### Non-goals (v1)
+
+Images in posts, reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-content search, reporting/admin moderation, OAuth, native apps/PWA/push, algorithmic or explore feeds, Docker.
+
+## 2. Tech stack
+
+| Area                 | Choice                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language             | TypeScript everywhere (strict mode)                                                                                                                                                                                                                                                                                                      |
+| Runtime              | Node.js 22 LTS                                                                                                                                                                                                                                                                                                                           |
+| Backend              | Express 5, Prisma ORM, PostgreSQL 16 (local install), socket.io                                                                                                                                                                                                                                                                          |
+| Frontend             | React 19 + Vite, React Router, Tailwind CSS, plain `fetch` via a small API client, socket.io-client                                                                                                                                                                                                                                      |
+| Icons                | Lucide ([lucide.dev](https://lucide.dev)) via `lucide-react`                                                                                                                                                                                                                                                                             |
+| Toasts               | `react-hot-toast`                                                                                                                                                                                                                                                                                                                        |
+| Validation           | express-validator on the API. Shared constants and hand-written TS types live in `packages/shared`, and the frontend runs simple form checks built from the same constants.                                                                                                                                                              |
+| Auth                 | bcrypt password hashing (`bcrypt` package, cost factor 12), `jsonwebtoken` for access JWTs                                                                                                                                                                                                                                               |
+| Uploads              | multer (in-memory) + sharp; files on local disk                                                                                                                                                                                                                                                                                          |
+| Email                | nodemailer over SMTP. In dev, [Mailpit](https://mailpit.axllent.org) (a local single binary: SMTP on `:1025`, web inbox on `:8025`).                                                                                                                                                                                                     |
+| Rate limiting        | express-rate-limit (in-memory store)                                                                                                                                                                                                                                                                                                     |
+| Testing              | Vitest, Supertest, React Testing Library, Playwright                                                                                                                                                                                                                                                                                     |
+| Seed data            | [Faker](https://fakerjs.dev) (`@faker-js/faker`, an `apps/api` devDependency) for the seed script and test factories                                                                                                                                                                                                                     |
+| Linting & formatting | ESLint 9 with one root config (`eslint.config.js`) covering all workspaces. It uses typescript-eslint (recommended + type-checked rules), with `eslint-plugin-react-hooks` and `eslint-plugin-react-refresh` for `apps/web`. Prettier handles formatting, and `eslint-config-prettier` turns off the ESLint rules that conflict with it. |
+
+## 3. Repository layout (npm workspaces, feature-based)
+
+Both apps are organised **by feature**, not by technical layer. Everything for one feature (routes, validation, logic, UI, tests) lives in one folder. Code used by several features lives in `core/` (API) or `shared/` (web).
+
+```
+/
+├─ package.json                 # workspaces: apps/*, packages/*; root scripts
+├─ eslint.config.js, .prettierrc, .prettierignore
+├─ apps/
+│  ├─ api/                      # Express + Prisma + socket.io
+│  │  ├─ prisma/{schema.prisma, migrations/, seed.ts}
+│  │  ├─ uploads/avatars/       # gitignored
+│  │  ├─ test/                  # test setup only: DB reset, factories (Faker), auth helpers
+│  │  └─ src/
+│  │     ├─ app.ts              # builds the Express app, mounts each feature's router
+│  │     ├─ server.ts           # HTTP server + socket.io bootstrap
+│  │     ├─ core/               # cross-cutting, feature-agnostic
+│  │     │  ├─ config.ts        # env loading
+│  │     │  ├─ db.ts            # Prisma client
+│  │     │  ├─ errors.ts        # AppError + error codes
+│  │     │  ├─ pagination.ts    # cursor encode/decode helpers
+│  │     │  ├─ visibility.ts    # canView(viewer, user) + Prisma where-clauses (rules 5.1)
+│  │     │  ├─ mail/            # nodemailer transport from config, sendMail(), text + HTML templates
+│  │     │  ├─ realtime/        # socket.io server, auth handshake, emit helpers
+│  │     │  └─ middleware/      # requireAuth, requireVerified, validate, rateLimit, errorHandler
+│  │     └─ features/
+│  │        ├─ auth/            # register, login, refresh, logout, reactivate, forgot/reset password,
+│  │        │                   # email verification (tokens, verify, resend)
+│  │        ├─ users/           # profiles, search, /me settings, avatar, deactivate
+│  │        ├─ posts/           # create/edit/delete, threads, replies, PostDTO mapping
+│  │        ├─ likes/
+│  │        ├─ feed/
+│  │        ├─ follows/         # follows, follow requests, follower/following lists
+│  │        ├─ blocks/
+│  │        └─ notifications/   # REST + realtime emits
+│  └─ web/                      # Vite React SPA
+│     └─ src/
+│        ├─ main.tsx
+│        ├─ app/                # router, providers, AppLayout (sidebar / bottom tabs)
+│        ├─ shared/             # cross-cutting, feature-agnostic
+│        │  ├─ api/client.ts    # fetch wrapper, ApiError, refresh-and-retry
+│        │  ├─ realtime/        # SocketContext, useSocketEvent, usePostSubscription
+│        │  ├─ hooks/           # usePaginatedList, useResource, useInfiniteScroll
+│        │  ├─ ui/              # Button, Avatar, Modal, Tabs, Spinner, EmptyState…
+│        │  └─ utils/
+│        └─ features/
+│           ├─ auth/            # AuthContext, login/register/reactivate/forgot/reset/verify-email pages,
+│           │                   # VerifyEmailBanner
+│           ├─ feed/            # HomePage, NewPostsBanner
+│           ├─ posts/           # PostCard, Composer, ThreadPage, post actions
+│           ├─ profile/         # ProfilePage + tabs, ProfileHeader, follow lists
+│           ├─ follows/         # FollowButton, follow-request list
+│           ├─ search/
+│           ├─ notifications/
+│           └─ settings/        # profile, account, privacy & safety, deactivate
+├─ packages/
+│  └─ shared/                   # constants (limits, regexes, enums, reserved usernames),
+│                               # request/response TS types, pure form validators
+│                               # (grouped by feature: src/posts.ts, src/users.ts…)
+└─ e2e/                         # Playwright specs, one file per user flow
+```
+
+**Inside an API feature** (e.g. `features/posts/`):
+
+- `posts.routes.ts` is the Express router. Its job is wiring: rate limiters → validators → `validate` → controller.
+- `posts.validators.ts` holds the express-validator chains.
+- `posts.controller.ts` handles HTTP only: it reads `matchedData`, calls the service and sends the response.
+- `posts.service.ts` holds business logic, authorization and Prisma queries, and calls realtime emits.
+- `posts.mapper.ts` converts Prisma rows to DTOs (only where it's needed).
+- `posts.test.ts` holds the Supertest tests, co-located with the feature.
+- `index.ts` is the feature's public API: it exports its router and any service functions other features may call.
+
+**Inside a web feature** (e.g. `features/posts/`):
+
+- `api.ts` holds typed calls built on `shared/api/client`.
+- `components/`, `hooks/` and `pages/` hold the feature's UI and logic.
+- Tests are co-located as `*.test.tsx`.
+- `index.ts` is the public API: the pages for the router and the components other features use (e.g. `PostCard`).
+
+**Dependency rules** (enforced with ESLint `no-restricted-imports`):
+
+1. Features may import from `core/` or `shared/` and from another feature's `index.ts`, never from its internal files.
+2. `core/` and `shared/` never import from `features/`.
+3. Avoid circular feature dependencies. Cross-feature side effects go through a service call in one direction. For example, `likes` calls `notifications`; `notifications` never calls `likes`.
+
+Root scripts:
+
+- `dev` runs api + web concurrently.
+- `build`, `test`, `test:e2e`, `db:migrate`, `db:seed`, `typecheck`.
+- `lint` runs `eslint .`.
+- `format` runs `prettier --write .`.
+- `format:check` runs `prettier --check .`.
+
+Root config files: `eslint.config.js`, `.prettierrc`, `.prettierignore` (ignores build output, `uploads/` and Prisma migrations).
+In dev, Vite proxies `/api`, `/uploads` and `/socket.io` to the API, so everything is same-origin.
+
+## 4. Data model (Prisma)
+
+All IDs are UUIDs. All timestamps are `DateTime` in UTC.
+
+**User**
+
+- `id`, `username` (unique, stored lowercase, 3–15 chars, `[a-z0-9_]`, not in the reserved list), `email` (unique, lowercase), `passwordHash`
+- `emailVerifiedAt?` (null until the current `email` is verified), `pendingEmail?` (lowercase, not unique; a requested new address awaiting verification, see 5.10)
+- `displayName` (1–50), `bio` (0–160), `avatarPath?`
+- `isPrivate` (default false), `deactivatedAt?`
+- `createdAt`, `updatedAt`
+
+**RefreshToken**: `id`, `userId`, `tokenHash` (SHA-256), `familyId`, `expiresAt`, `revokedAt?`, `replacedById?`, `createdAt`
+
+**PasswordResetToken**: `id`, `userId`, `tokenHash` (SHA-256, unique), `expiresAt`, `usedAt?`, `createdAt`; index `(userId)`
+
+**EmailVerificationToken**: `id`, `userId`, `email` (the address this token verifies), `tokenHash` (SHA-256, unique), `expiresAt`, `usedAt?`, `createdAt`; index `(userId)`
+
+**Post**
+
+- `id`, `authorId`, `content` (1–280 chars after trim, measured in Unicode code points)
+- `parentId?` (direct parent if this is a reply), `rootId?` (top of the thread)
+- `createdAt`, `editedAt?`, `deletedAt?`
+- Indexes: `(authorId, createdAt desc)`, `(parentId, createdAt)`
+
+**Like**: `userId`, `postId`, `createdAt`; PK `(userId, postId)`
+
+**Follow**: `followerId`, `followingId`, `createdAt`; PK `(followerId, followingId)`
+
+**FollowRequest**: `requesterId`, `targetId`, `createdAt`; PK `(requesterId, targetId)`
+
+**Block**: `blockerId`, `blockedId`, `createdAt`; PK `(blockerId, blockedId)`
+
+**Notification**
+
+- `id`, `recipientId`, `actorId`, `type` enum: `LIKE | REPLY | FOLLOW | FOLLOW_REQUEST | FOLLOW_ACCEPTED`
+- `postId?`, `readAt?`, `createdAt`
+- Index `(recipientId, createdAt desc)`
+
+Counts (likes, replies, followers, following) are computed with Prisma `_count`. No denormalised counters in v1.
+
+### Seed data
+
+`prisma/seed.ts` builds the dev and E2E dataset with [Faker](https://fakerjs.dev) (`@faker-js/faker`).
+
+- **Reproducible:** it calls `faker.seed(SEED)` with a fixed number, so every run produces the same dataset. It resets the tables first, so it can be re-run.
+- **Volumes** are named constants at the top of the file: for example, about 50 users with 0–15 top-level posts each, plus replies, likes and follows.
+- **Users:**
+  - usernames come from `faker.internet.username()`, normalised to the username rules (lowercase, `[a-z0-9_]`, 3–15 chars, not reserved) and de-duplicated;
+  - emails come from `faker.internet.email()` (lowercased and unique), display names from `faker.person.fullName()`, and bios from `faker.person.bio()` (truncated to 160 chars);
+  - every seeded user is verified (5.10) and shares one documented dev password, `password123`, which is hashed once and reused;
+  - about 10% of users are private, a few are deactivated, and nobody has an avatar (the initials fallback is used).
+- **Posts:**
+  - content comes from `faker.lorem` sentences, trimmed to 280 code points;
+  - replies form threads 1–3 levels deep, with `parentId` and `rootId` set correctly;
+  - a few posts are edited, and a few are soft-deleted tombstones that have replies;
+  - `createdAt` is spread over the past 90 days (`faker.date.recent`), so the feed and pagination have depth.
+- **Relations:**
+  - follows, pending follow requests (only to private accounts), likes and a few blocks;
+  - there are no follows, likes or replies between blocked pairs;
+  - notifications are generated to match those actions and follow the 5.7 rules: none for self-actions, none between blocked users, and some are marked read.
+- **Fixed accounts:** besides the random users, the seed always creates `alice`, `bob` and `carol` (public, verified, using the dev password). The E2E flows in section 14 use them as users A, B and C.
+
+## 5. Core rules
+
+### 5.1 Visibility
+
+A viewer **can see** user U's content when all of these hold:
+
+1. U is not deactivated.
+2. Neither has blocked the other.
+3. U is public, **or** the viewer is U, **or** the viewer follows U.
+
+Unauthenticated visitors are redirected to login. The whole app requires an account.
+
+For posts that aren't visible:
+
+- Direct fetch → `404`.
+- Inside a thread (as an ancestor or a reply) → a placeholder "This post is unavailable".
+
+Private profile seen by a non-follower: the header is visible (avatar, display name, username, bio, counts, "Request to follow" button). Posts, Replies, Likes and follower/following lists are hidden.
+
+### 5.2 Posts and threads
+
+- Create a top-level post or a reply (`parentId`). A reply needs the parent to be visible to the author, and the parent must not be deleted.
+- Edit any time, by the author only. The content is replaced, `editedAt` is set, and the UI shows "edited · {time}". No history is kept.
+- Delete is a soft delete (`deletedAt`). A deleted post that has replies shows as a tombstone "This post was deleted", and its replies stay visible. A deleted post with no replies disappears entirely. Likes on deleted posts are removed.
+- Thread view (`/post/:id`): the ancestor chain is shown above, the focused post in the middle, and direct replies below, oldest first and paginated. Click a reply to focus it.
+
+### 5.3 Feed
+
+Home feed: the viewer's own top-level posts plus top-level posts from the users they follow, newest first, cursor-paginated. Replies are not shown in the feed. Posts by blocked or deactivated users are excluded.
+
+### 5.4 Follows and private accounts
+
+- Following a public account creates a `Follow` immediately and sends a `FOLLOW` notification.
+- Following a private account creates a `FollowRequest` and sends a `FOLLOW_REQUEST` notification. The target can accept (this creates the Follow and sends `FOLLOW_ACCEPTED` to the requester) or reject (silent). The requester can cancel.
+- Unfollow, or cancel a pending request, at any time.
+- When an account switches from private to public, all pending requests are auto-accepted.
+
+### 5.5 Blocking
+
+Blocking:
+
+- Removes follows in both directions and any pending requests between the two users.
+- Prevents either user from following, replying to, liking or viewing the other. Their profile shows "This account is unavailable".
+- Hides each user from the other in search, feed, threads (placeholder), like lists and notifications.
+
+Blocking is silent: the blocked user is not notified. Unblocking does not restore follows.
+
+### 5.6 Likes
+
+A user can like any post visible to them, once per post. They can unlike. The post author gets a `LIKE` notification, except for self-likes.
+
+### 5.7 Notifications
+
+- Created for: like, reply (to the parent's author), follow, follow request, follow accepted.
+- Never created for self-actions or between blocked users.
+- Removed when the source action is undone: unlike, unfollow, a cancelled request, a deleted reply.
+- A list view, newest first, with an unread badge and a "mark all read" action.
+
+### 5.8 Account settings and lifecycle
+
+- **Profile:** display name, bio, avatar (upload/remove), private toggle.
+- **Username change:** requires the current password; the new name must be unique. The old name is freed immediately.
+- **Email change:** requires the current password. The new address takes effect only once it is verified (5.10).
+- **Password change:** requires the current password, minimum 8 characters. It revokes every other refresh token and invalidates any outstanding reset tokens (5.9).
+- **Blocked users:** a list with unblock buttons.
+- **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt` and revokes all refresh tokens. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged.
+- **Reactivation:** a deactivated account can only be restored through the reactivation form or a password reset (5.9), never through a normal login.
+  - Logging in to a deactivated account with correct credentials does not sign the user in. It returns `403` with code `ACCOUNT_DEACTIVATED`, and the client redirects to `/reactivate`. With wrong credentials, the usual `401` is returned, so the response doesn't reveal whether the account is deactivated.
+  - The `/reactivate` page asks for the **email address**, the **current password**, and a **new password** with a confirmation field. If the user logged in with their email, it is prefilled.
+  - Rules for the new password: the normal password rules (8 characters to 72 bytes), it must differ from the current password, and both entries must match (the match is checked on the client only).
+  - Submitting calls `POST /auth/reactivate`. In one transaction, the API:
+    1. verifies that the email and current password belong to a deactivated account;
+    2. sets the new password hash;
+    3. clears `deactivatedAt`;
+    4. revokes any leftover refresh tokens and outstanding reset tokens;
+    5. issues tokens as a normal login does.
+  - Errors:
+    - Wrong email or password → `401`, with the same generic message as login.
+    - The account isn't deactivated → `401` with that same message, so the response can't be used to check which accounts are deactivated.
+    - The new password fails validation → `400 VALIDATION_ERROR`.
+  - The page has a "Back to login" link to cancel.
+
+### 5.9 Password reset
+
+A user who has forgotten their password gets a single-use reset link by email.
+
+1. **Request.**
+   - The login page has a "Forgot password?" link to `/forgot-password`. The form asks for **email** and **username**.
+   - `POST /auth/forgot-password { email, username }` always returns `200 { message: "If an account matches, we've emailed a reset link." }`. This applies whether or not anything matches, so the endpoint can't be used to discover accounts.
+   - The email is sent without awaiting it, so response time doesn't reveal a match either.
+2. **On a match** (both values belong to the same account, compared case-insensitively; deactivated accounts included):
+   - The match uses the account's current `email`, verified or not, so a user who never verified isn't locked out. A `pendingEmail` (5.10) never matches and never receives reset links.
+   - delete that user's previous unused tokens;
+   - create 256 random bits (base64url) and store only the SHA-256 hash, with a 30-minute expiry;
+   - email the link `${APP_URL}/reset-password?token=…`.
+3. **Email content:**
+   - plain-text and simple HTML versions;
+   - the username, the link and the expiry time;
+   - a line saying "If you didn't request this, ignore this email — your password hasn't changed."
+4. **Reset page:**
+   - `/reset-password` reads the token and then removes it from the address bar (`history.replaceState`).
+   - It shows **new password** and **confirm password** fields. The match is checked on the client; the normal password rules apply (8 characters to 72 bytes).
+   - The page is served with `Referrer-Policy: no-referrer` (the helmet default), so the token doesn't leak to other sites.
+5. **`POST /auth/reset-password { token, newPassword }`** runs in one transaction:
+   1. look up the token by hash;
+   2. reject it if it's missing, used or expired → `400 INVALID_RESET_TOKEN`;
+   3. set the new bcrypt hash;
+   4. mark the token as used and delete the user's other reset tokens;
+   5. revoke **all** refresh tokens (sign out everywhere);
+   6. if the account is deactivated, clear `deactivatedAt` (a reset reactivates it);
+   7. if `emailVerifiedAt` is null, set it: using the link proves control of that inbox.
+
+   It then sends a "Your Odin password was changed" email and returns `204`. The client redirects to `/login` with a success toast; the user is not signed in automatically.
+
+6. **Unchanged until used:** the current password keeps working until a reset link is actually used, so requesting a reset can't lock anyone out.
+7. **Other invalidation:** a password change in settings or through reactivation also deletes any outstanding reset tokens.
+8. **Cleanup:** expired or used tokens are pruned on each new request for that user. No background job is needed in v1.
+
+### 5.10 Email verification
+
+A user proves they control their email address by clicking a single-use link. Unverified users can sign in and browse, but can't post or interact until they verify.
+
+1. **On register:**
+   - `emailVerifiedAt` stays null.
+   - The API creates a verification token: 256 random bits (base64url), with only the SHA-256 hash stored, bound to `email`, with a 24-hour expiry.
+   - It emails the link `${APP_URL}/verify-email?token=…`. The email is sent without awaiting it, as in 5.9.
+2. **Soft gate:**
+   - The `requireVerified` middleware runs after `requireAuth`. If `emailVerifiedAt` is null it returns `403 EMAIL_NOT_VERIFIED`.
+   - It guards `POST /posts` (posts and replies), `PATCH /posts/:id`, `POST /posts/:id/like` and `POST /users/:username/follow`.
+   - Everything else stays allowed: reading, settings, avatar, block/unblock, unlike/unfollow, notifications and the socket connection.
+3. **Verify page:**
+   - `/verify-email` reads the token and then removes it from the address bar (`history.replaceState`).
+   - It works whether or not the user is signed in, so a link opened on another device still works.
+   - It calls `POST /auth/verify-email { token }`. On success it shows an "Email verified" toast. A signed-in user is sent to `/` and the current user is refetched; anyone else is sent to `/login`.
+   - On failure it explains that the link is invalid or expired, and offers a resend button if the user is signed in.
+4. **`POST /auth/verify-email { token }`** needs no auth and runs in one transaction:
+   1. look up the token by hash;
+   2. reject it if it's missing, used or expired → `400 INVALID_VERIFICATION_TOKEN`;
+   3. reject it with the same error if `token.email` is neither the user's `email` nor their `pendingEmail` (it was superseded);
+   4. if the token is for `pendingEmail`:
+      - if another account now uses that address → `409 CONFLICT`;
+      - otherwise set `email = pendingEmail`, clear `pendingEmail`, and delete any outstanding reset tokens;
+   5. set `emailVerifiedAt` to now;
+   6. mark the token as used and delete the user's other verification tokens.
+
+   It returns `204`.
+
+5. **Resend:**
+   - `POST /me/email/verification` (auth) deletes the user's unused verification tokens and sends a new link.
+   - The link goes to `pendingEmail` if one is set, otherwise to `email` if it is unverified.
+   - If there is nothing to verify it returns `409 CONFLICT`; otherwise `204`.
+6. **Email change** (`PATCH /me/email { email, currentPassword }`):
+   - It requires the current password. If another account already uses the address → `409 CONFLICT`.
+   - **If the current email is unverified** (e.g. a typo at sign-up): `email` is replaced directly, old verification tokens are deleted, and a new link is sent to the new address. The old address was never proven, so nothing is lost.
+   - **If the current email is verified:**
+     - the new address is stored as `pendingEmail` and a verification link is sent to it;
+     - the old address gets a notice: "A change of your Odin email to {new} was requested. If this wasn't you, change your password.";
+     - `email` stays in use for login and password reset until the new address is verified.
+   - Submitting the current address again clears `pendingEmail` and deletes its tokens.
+   - The response is `200 { email, pendingEmail, emailVerified }`.
+   - `DELETE /me/email/pending` cancels a pending change and deletes its tokens (`204`).
+7. **Email content:**
+   - plain-text and simple HTML versions;
+   - the username, the link and the expiry time;
+   - a line saying "If you didn't create an Odin account or request this change, ignore this email."
+8. **Cleanup:** expired or used tokens are pruned on each new token request for that user. No background job is needed.
+9. **Seed data:** seeded users are created already verified.
+
+## 6. Authentication
+
+- **Access token:** a JWT signed HS256 with `JWT_ACCESS_SECRET`, 15 min expiry, payload `{ sub: userId }`. It is returned in JSON bodies, held in memory only on the client, and sent as `Authorization: Bearer`.
+- **Refresh token:** 256 random bits, base64url. Only its SHA-256 hash is stored. Cookie settings: `refresh_token`, `HttpOnly`, `Secure` (in prod), `SameSite=Strict`, `Path=/api/auth`, 30-day expiry.
+- **Rotation:** every `/auth/refresh` call revokes the presented token and issues a new one in the same family. If a revoked token is presented again, the whole family is revoked (reuse detection).
+- **App boot:** the SPA calls `/auth/refresh` to restore the session. A 401 response means the user is logged out.
+- **API client:** on a `401` from any call, it does one single-flight refresh, retries the call once, and otherwise logs the user out.
+- **Logout:** revokes the current refresh token and clears the cookie.
+- **Middleware:**
+  - `requireAuth` verifies the JWT and loads the user, including `emailVerifiedAt`.
+  - Deactivated users get `401`.
+  - `requireVerified` runs after `requireAuth` on the gated routes and returns `403 EMAIL_NOT_VERIFIED` for unverified users (5.10).
+  - An `optionalViewer` variant is not needed, because every route requires auth except `/auth/*` and static uploads.
+
+## 7. REST API
+
+Base path is `/api`. JSON in and out.
+
+**Validation:**
+
+- Each route declares an express-validator chain in its feature's `<feature>.validators.ts` (e.g. `features/posts/posts.validators.ts`), such as `body('content').trim().isLength({ min: 1, max: POST_MAX_LENGTH })`.
+- The chains are built from the constants in `packages/shared`.
+- A shared `validate` middleware runs `validationResult(req)`. On failure it responds `400 VALIDATION_ERROR` with `details: [{ field, message }]`.
+- Handlers read only `matchedData(req)`, so unknown fields are dropped.
+
+**Errors** use the shape `{ error: { code: string, message: string, details?: unknown } }`. Codes include `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `ACCOUNT_DEACTIVATED` (403), `EMAIL_NOT_VERIFIED` (403), `INVALID_RESET_TOKEN` (400), `INVALID_VERIFICATION_TOKEN` (400), `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429).
+
+**Pagination:** list endpoints take `?cursor=&limit=` (default 20, max 50) and return `{ items, nextCursor | null }`. The cursor is an opaque base64 of `(createdAt, id)`.
+
+**PostDTO**: `{ id, author: UserSummary, content, createdAt, editedAt, deleted: boolean, parentId, likeCount, replyCount, likedByMe }`.
+
+**UserSummary**: `{ id, username, displayName, avatarUrl, isPrivate }`.
+
+**Profile**: `UserSummary + { bio, createdAt, followerCount, followingCount, postCount, relationship: { following, followedBy, requested, blocking } }`.
+
+**CurrentUser** (the `user` returned by register, login, reactivate and refresh, and by `GET /me`): `UserSummary + { email, emailVerified: boolean, pendingEmail: string | null }`.
+
+Routes marked _(verified only)_ also run `requireVerified` (5.10).
+
+| Method & path                             | Purpose                                                                                                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Auth**                                  |                                                                                                                                                          |
+| POST `/auth/register`                     | `{ username, email, password, displayName }` → `{ accessToken, user }` + refresh cookie                                                                  |
+| POST `/auth/login`                        | `{ identifier (email or username), password }` → `{ accessToken, user }` + refresh cookie; `403 ACCOUNT_DEACTIVATED` for a deactivated account           |
+| POST `/auth/reactivate`                   | `{ email, currentPassword, newPassword }` → `{ accessToken, user }` + refresh cookie (see 5.8)                                                           |
+| POST `/auth/refresh`                      | cookie → `{ accessToken, user }` + rotated cookie                                                                                                        |
+| POST `/auth/logout`                       | revoke + clear cookie                                                                                                                                    |
+| POST `/auth/forgot-password`              | `{ email, username }` → always `200` with a generic message (see 5.9)                                                                                    |
+| POST `/auth/reset-password`               | `{ token, newPassword }` → `204`; `400 INVALID_RESET_TOKEN` if the token is missing, used or expired                                                     |
+| POST `/auth/verify-email`                 | `{ token }` → `204`; `400 INVALID_VERIFICATION_TOKEN` if missing, used, expired or superseded; `409` if a pending address was taken meanwhile (see 5.10) |
+| **Me / settings**                         |                                                                                                                                                          |
+| GET `/me`                                 | CurrentUser + settings                                                                                                                                   |
+| PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }`                                                                                                                     |
+| PUT `/me/avatar`                          | multipart `avatar`                                                                                                                                       |
+| DELETE `/me/avatar`                       | remove avatar                                                                                                                                            |
+| PATCH `/me/username`                      | `{ username, currentPassword }`                                                                                                                          |
+| PATCH `/me/email`                         | `{ email, currentPassword }` → `{ email, pendingEmail, emailVerified }`; a verified account gets a pending address (see 5.10)                            |
+| POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                |
+| DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                    |
+| PATCH `/me/password`                      | `{ newPassword, currentPassword }`                                                                                                                       |
+| POST `/me/deactivate`                     | `{ currentPassword }`                                                                                                                                    |
+| GET `/me/follow-requests`                 | incoming pending requests (paginated)                                                                                                                    |
+| POST `/me/follow-requests/:userId/accept` | accept                                                                                                                                                   |
+| DELETE `/me/follow-requests/:userId`      | reject                                                                                                                                                   |
+| GET `/me/blocks`                          | blocked users (paginated)                                                                                                                                |
+| **Users**                                 |                                                                                                                                                          |
+| GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20                                                                                      |
+| GET `/users/:username`                    | Profile                                                                                                                                                  |
+| GET `/users/:username/posts`              | top-level posts                                                                                                                                          |
+| GET `/users/:username/replies`            | the user's replies (with parent context)                                                                                                                 |
+| GET `/users/:username/likes`              | posts the user liked, newest like first                                                                                                                  |
+| GET `/users/:username/followers`          | UserSummary list                                                                                                                                         |
+| GET `/users/:username/following`          | UserSummary list                                                                                                                                         |
+| POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }` _(verified only)_                                                                            |
+| DELETE `/users/:username/follow`          | unfollow or cancel request                                                                                                                               |
+| POST `/users/:username/block`             | block                                                                                                                                                    |
+| DELETE `/users/:username/block`           | unblock                                                                                                                                                  |
+| **Posts**                                 |                                                                                                                                                          |
+| GET `/feed`                               | home feed                                                                                                                                                |
+| POST `/posts`                             | `{ content, parentId? }` _(verified only)_                                                                                                               |
+| GET `/posts/:id`                          | `{ post, ancestors: PostDTO[] }`                                                                                                                         |
+| GET `/posts/:id/replies`                  | direct replies, oldest first                                                                                                                             |
+| PATCH `/posts/:id`                        | `{ content }` (author only) _(verified only)_                                                                                                            |
+| DELETE `/posts/:id`                       | soft delete (author only)                                                                                                                                |
+| POST `/posts/:id/like`                    | like (idempotent) _(verified only)_                                                                                                                      |
+| DELETE `/posts/:id/like`                  | unlike (idempotent)                                                                                                                                      |
+| **Notifications**                         |                                                                                                                                                          |
+| GET `/notifications`                      | list: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`                                                                                |
+| GET `/notifications/unread-count`         | `{ count }`                                                                                                                                              |
+| POST `/notifications/read`                | `{ ids? }`; omitting `ids` marks all read                                                                                                                |
+
+Static files: `GET /uploads/avatars/:file`.
+
+## 8. Real-time (socket.io)
+
+- **Connection:** the server shares the HTTP server with Express. The handshake carries `auth: { token: accessToken }`, which is verified on connect. Each socket joins room `user:{id}`.
+  - On access-token refresh, the client reconnects with the new token.
+  - An expired token makes the connection fail with `UNAUTHORIZED`. The client then refreshes and retries.
+- **Server → client events:**
+  - `notification:new` `{ notification }` goes to `user:{recipientId}` when a notification is created.
+  - `notification:unread_count` `{ count }` goes to `user:{id}` after a new notification or a mark-read.
+  - `feed:new_post` `{ postId, authorId }` goes to `user:{followerId}` for each follower when a top-level post is created. The client increments the "N new posts" banner, and clicking it refetches the feed from the top.
+  - `post:like_count` `{ postId, likeCount }` goes to room `post:{id}` after a like or unlike.
+- **Client → server events:** `post:subscribe` `{ postIds: string[] }` and `post:unsubscribe` `{ postIds }`.
+  - The client subscribes to the posts currently rendered (max 100 per socket).
+  - The server joins only the rooms for posts that are visible to that user.
+- Emits happen in the service layer after the DB transaction commits.
+- Single process: no Redis adapter in v1.
+
+## 9. Avatars
+
+- Accepted types: JPEG, PNG and WebP, at most 2 MB. The type is checked by magic bytes through sharp, not by extension.
+- Processing: sharp center-crops to 400×400, converts to WebP and strips metadata.
+- Saved as `uploads/avatars/{userId}-{random}.webp`. The old file is deleted on replace or remove.
+- The `avatarUrl` is `/uploads/avatars/...`. The frontend shows an initials fallback when there is none.
+
+## 10. Rate limiting
+
+These use express-rate-limit with an in-memory store and return a `429` with code `RATE_LIMITED` and a `Retry-After` header.
+
+| Scope                         | Limit                    | Key             |
+| ----------------------------- | ------------------------ | --------------- |
+| POST `/auth/login`            | 5 / 15 min               | IP + identifier |
+| POST `/auth/reactivate`       | 5 / 15 min               | IP + email      |
+| POST `/auth/register`         | 5 / hour                 | IP              |
+| POST `/auth/forgot-password`  | 3 / hour, plus 10 / hour | IP + email; IP  |
+| POST `/auth/reset-password`   | 10 / 15 min              | IP              |
+| POST `/auth/verify-email`     | 10 / 15 min              | IP              |
+| POST `/auth/refresh`          | 60 / 15 min              | IP              |
+| POST `/posts`                 | 30 / 15 min              | user            |
+| Likes and follows             | 120 / 15 min             | user            |
+| PUT `/me/avatar`              | 10 / hour                | user            |
+| PATCH `/me/email`             | 5 / hour                 | user            |
+| POST `/me/email/verification` | 3 / hour                 | user            |
+| All other `/api`              | 300 / 15 min             | user or IP      |
+
+Limits can be configured through env and are relaxed in the test environment.
+
+## 11. Frontend
+
+### Routing (React Router)
+
+| Path                                                                        | Page                                                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/login`, `/register`, `/reactivate`, `/forgot-password`, `/reset-password` | auth (public-only)                                                                                             |
+| `/verify-email`                                                             | email verification (works signed in or out, see 5.10)                                                          |
+| `/`                                                                         | home feed + composer                                                                                           |
+| `/search`                                                                   | user search                                                                                                    |
+| `/notifications`                                                            | notifications + follow requests section                                                                        |
+| `/settings`                                                                 | tabs: Profile, Account (username/email/password), Privacy & Safety (private toggle, blocked users), Deactivate |
+| `/post/:id`                                                                 | thread view                                                                                                    |
+| `/:username`                                                                | profile, tabs Posts / Replies / Likes                                                                          |
+| `/:username/followers`, `/:username/following`                              | lists                                                                                                          |
+
+Reserved usernames (blocked at registration): `login, register, reactivate, forgot-password, reset-password, verify-email, search, notifications, settings, post, api, uploads, admin, me`.
+
+### Architecture (no data-fetching library)
+
+Paths below are relative to `apps/web/src/` (see the layout in section 3).
+
+- `shared/api/client.ts`: a fetch wrapper that attaches the bearer token, parses the error envelope into a typed `ApiError`, and does single-flight refresh-and-retry on 401.
+- `features/auth/AuthContext`: in-memory access token and current user. It handles bootstrap via `/auth/refresh` and exposes login, logout and register.
+- `shared/realtime/SocketContext`: one socket per session. It reconnects on token change and exposes `subscribe`/`unsubscribe` hooks.
+- Hooks:
+  - `usePaginatedList(fetcher)` handles cursor paging, infinite scroll with IntersectionObserver, and loading/error states.
+  - `useResource`.
+  - `usePostSubscription(ids)`.
+- Optimistic updates for like/unlike and follow/unfollow are handled by hand, with rollback on error.
+- Live like counts and edits are merged into the post state held by the list hook.
+- The composer has a live character counter (280, counted in code points), and the submit button is disabled when the content is empty or over the limit.
+- Email verification (5.10):
+  - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email".
+  - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
+  - Settings → Account shows the email's status: a "Verified" badge, or "Unverified · Resend". A pending change shows "Pending: {pendingEmail}" with Resend and Cancel.
+- Forms validate on the client with the small validator functions in `packages/shared` (e.g. `validateUsername`, `validatePassword`), which use the same constants as the API. Server `VALIDATION_ERROR` details are mapped back onto form fields, because the server stays the source of truth.
+- Layout: responsive Tailwind.
+  - Desktop has a left nav sidebar and a center column.
+  - Mobile has a bottom tab bar.
+  - Dark mode follows `prefers-color-scheme`.
+  - Semantic HTML, labelled controls and visible focus states.
+
+### Icons (Lucide)
+
+- Icons come from `lucide-react`, imported one by one (e.g. `import { Heart } from 'lucide-react'`) so unused icons are left out of the bundle.
+- Default size is 20px, with `strokeWidth` 1.5. Icons use `currentColor`, so Tailwind text colours style them.
+  - These defaults are set once in a small `shared/ui/Icon.tsx` wrapper (or on each icon), not left to Lucide's built-in default of 2.
+- Icon-only buttons need an `aria-label`. Decorative icons get `aria-hidden="true"`.
+- Suggested mapping:
+
+| Place                       | Icon                           |
+| --------------------------- | ------------------------------ |
+| Home                        | `House`                        |
+| Search                      | `Search`                       |
+| Notifications               | `Bell`                         |
+| Profile                     | `User`                         |
+| Settings                    | `Settings`                     |
+| Log out                     | `LogOut`                       |
+| Like                        | `Heart` (filled when liked)    |
+| Reply                       | `MessageCircle`                |
+| Post menu                   | `Ellipsis`                     |
+| Edit                        | `Pencil`                       |
+| Delete                      | `Trash2`                       |
+| Private account badge       | `Lock`                         |
+| Follow / requested          | `UserPlus` / `UserCheck`       |
+| Block                       | `Ban`                          |
+| Avatar upload               | `Camera`                       |
+| Forgot / reset password     | `KeyRound`                     |
+| Verify email (banner, page) | `MailCheck`                    |
+| Back                        | `ArrowLeft`                    |
+| Loading                     | `LoaderCircle` (animated spin) |
+| "New posts" banner          | `ArrowUp`                      |
+
+### Toasts (react-hot-toast)
+
+- One `<Toaster />` is mounted in `app/` providers. Position: `bottom-center` on mobile and `bottom-right` on desktop. Styling uses Tailwind classes and follows dark mode.
+- A small wrapper, `shared/ui/toast.ts`, exposes `notify.success`, `notify.error` and `notify.fromApiError(err)`.
+  - `fromApiError` maps error codes to friendly messages. For `RATE_LIMITED` it shows "Slow down — try again in N s", using `Retry-After`. For `EMAIL_NOT_VERIFIED` it shows "Verify your email to do that".
+  - Features call the wrapper rather than importing `react-hot-toast` directly, which keeps styling and messages consistent.
+- **Use toasts for:**
+  - Success confirmations: post published, post updated, post deleted, settings or profile saved, avatar updated, password changed, password reset, account deactivated or reactivated, email verified, verification email sent.
+  - Failures of background or optimistic actions: a like, follow, block or post action that failed and was rolled back.
+  - Network errors and rate limits.
+- **Don't use toasts for:**
+  - Form field validation errors, which show inline next to the field.
+  - Incoming real-time notifications, which update the bell badge and list instead.
+  - The "new posts" banner, which is its own component.
+- Duration: about 3 s for success and about 5 s for errors. Identical messages are de-duplicated using an `id`.
+
+## 12. Security notes
+
+- Passwords are hashed with bcrypt (cost 12). Because bcrypt only uses the first 72 bytes of input, passwords are capped at 72 bytes (minimum 8 characters), and both the API validator and the shared form check enforce this. Login timing is equalized for unknown users by comparing against a dummy hash.
+- Password reset (5.9):
+  - The request endpoint gives the same response whether or not an account matches.
+  - Tokens are random, stored only as hashes, single-use and expire after 30 minutes.
+  - A reset signs the account out everywhere and sends a "password changed" email.
+  - The old password keeps working until a link is actually used.
+  - Reset links only go to the account's current `email`, never to a `pendingEmail`.
+- Email verification (5.10):
+  - Tokens are random, stored only as hashes, single-use, bound to one address, and expire after 24 hours.
+  - A new address only replaces the current one after its link is clicked, and the old address is notified of the request. Combined with the current-password requirement, a hijacked session can't silently move the account to an attacker's inbox.
+  - The verify endpoint needs no auth, but a token can only ever verify the address it was issued for.
+- `helmet` sets security headers.
+- CORS is not needed in dev (proxy). In prod, serve the SPA from the same origin.
+- The refresh cookie is `SameSite=Strict` and path-scoped, and the refresh endpoint only returns an access token in the body, which mitigates CSRF.
+- All authorization checks (visibility, blocks, ownership) live in each feature's `*.service.ts`, not in routes or controllers. The visibility rules are defined once, in `core/visibility.ts`.
+- Post content is rendered as plain text. Newlines are preserved, URLs are auto-linked with `rel="noopener noreferrer nofollow"`, and there is no HTML.
+- Secrets come from `.env`. `.env.example` is committed.
+
+## 13. Configuration
+
+`.env` keys:
+
+- `DATABASE_URL`, `DATABASE_URL_TEST`
+- `JWT_ACCESS_SECRET`
+- `ACCESS_TOKEN_TTL=15m`, `REFRESH_TOKEN_TTL_DAYS=30`
+- `UPLOAD_DIR=./uploads`
+- `PORT=3000`
+- `NODE_ENV`
+- `APP_URL=http://localhost:5173` (used to build links in emails)
+- `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE=false`
+- `MAIL_FROM="Odin <no-reply@odin.local>"`
+- `RESET_TOKEN_TTL=30m`
+- `VERIFY_TOKEN_TTL=24h`
+
+**Local dev email:** install [Mailpit](https://mailpit.axllent.org) (a single binary) and run `mailpit`. The default SMTP settings above point at it. Every email the app sends shows up in its inbox at http://localhost:8025, and nothing is delivered for real.
+
+## 14. Testing
+
+- **Location:** unit and integration tests sit next to the code in their feature folder (`features/<name>/*.test.ts(x)`). The shared test setup lives in `apps/api/test/`, and the Playwright specs in `e2e/`.
+- **API:** Vitest + Supertest against a dedicated test database (`DATABASE_URL_TEST`). Migrations are applied once per run and tables are truncated between tests. Test factories in `apps/api/test/` use Faker for default field values; tests override the fields they assert on, and each test file seeds Faker so failures can be reproduced. Coverage:
+  - auth (register, login, refresh rotation, reuse detection, logout, deactivate)
+  - reactivation: success sets the new password; wrong email or password gives 401; an active account gives the generic 401; a new password equal to the current one is rejected; the old password stops working
+  - password reset, with a capturing mail transport (nodemailer `jsonTransport` or an in-memory stub injected via `core/mail`):
+    - the same generic 200 for a match, a wrong username and an unknown email;
+    - an email is sent only on a match;
+    - a token works once, and an expired token is rejected;
+    - a new request invalidates the previous token;
+    - a reset revokes all refresh tokens and reactivates a deactivated account;
+    - the old password keeps working until the link is used;
+    - a reset sets `emailVerifiedAt` on an unverified account;
+    - rate limits.
+  - email verification, with the same capturing mail transport:
+    - register sends a verification email and leaves the account unverified;
+    - gated routes (post, reply, edit, like, follow) return `403 EMAIL_NOT_VERIFIED` until verified, and ungated routes still work;
+    - a token works once; expired and superseded tokens give `400 INVALID_VERIFICATION_TOKEN`;
+    - resend invalidates the previous link, and returns `409` when there is nothing to verify;
+    - an email change on a verified account sets `pendingEmail`, emails the new address and notifies the old one; login and reset keep using the old address until the link is clicked, which then swaps it;
+    - an email change on an unverified account replaces the address directly;
+    - verifying a pending address that another account took in the meantime gives `409`;
+    - cancelling a pending change invalidates its link;
+    - rate limits.
+  - posts (create, reply, edit, delete/tombstone, the 280 limit)
+  - visibility (private, blocked, deactivated)
+  - follows and requests
+  - likes
+  - notifications (creation, removal, no self or blocked)
+  - feed contents and order
+  - pagination
+  - rate limits (a sample)
+  - avatar upload validation
+- **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
+- **Web:** Vitest + React Testing Library for the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, and the profile private-view state.
+- **E2E (Playwright):** runs against the dev servers with a seeded test DB:
+  1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
+  2. User B follows A → A posts → B sees the "new posts" banner and the post.
+  3. B likes and replies → A gets live notifications.
+  4. A goes private → C requests → A accepts → C sees posts.
+  5. A blocks B → B sees "unavailable".
+  6. Deactivate → login (redirected to `/reactivate`) → enter email, current password and new password → signed in. The old password then fails and the new one works.
+  7. "Forgot password?" → submit email + username → fetch the reset email through Mailpit's REST API → open the link → set a new password → redirected to login → log in with the new password. The old password then fails.
+  8. Settings → change email → settings shows it as pending → open the link from Mailpit → log out → log in with the new email works and the old email fails.
+
+  Seeded users are already verified (5.10), so flows 2–7 are unaffected by the gate.
+
+## 15. Suggested build order
+
+Build the API to completion first (Phase A), then build the web app against the finished API (Phase B).
+
+### Phase A: API (`apps/api` + `packages/shared`)
+
+1. **Scaffold:**
+   - root npm workspaces;
+   - ESLint + Prettier, using the root config (the React plugins are added in Phase B);
+   - `packages/shared`: constants, types and validators;
+   - the `apps/api` skeleton: `app.ts`, `server.ts`, and in `core/` the config, db, errors, `validate` and `errorHandler`;
+   - the full Prisma schema (including `emailVerifiedAt` and `pendingEmail`), migrations and the Faker seed script (see section 4);
+   - test setup in `apps/api/test/`: DB reset, factories and auth helpers.
+2. **Auth:** register, login, refresh rotation with reuse detection, logout, and `requireAuth`. The verification gate isn't applied until step 8.
+3. **Posts + feed:**
+   - create, reply, edit and delete (tombstones);
+   - threads and replies;
+   - the home feed;
+   - `core/pagination`;
+   - a first version of `core/visibility` that covers deactivated users only.
+4. **Users + follows:** profiles, user search, public follows, follower/following lists, and avatars (multer + sharp, static `/uploads`).
+5. **Likes + notifications (REST).**
+6. **Private accounts + follow requests, blocking.** This step completes `core/visibility` (all of 5.1).
+7. **socket.io:**
+   - handshake auth and user rooms;
+   - `notification:new` and `notification:unread_count`;
+   - `feed:new_post` and `post:like_count`;
+   - post subscriptions with visibility checks;
+   - socket integration tests.
+
+   Realtime comes after privacy and blocking, so the subscription visibility checks are written once, against the final rules.
+
+8. **Settings + account lifecycle:**
+   - the `/me` endpoints;
+   - username, email and password changes;
+   - deactivate and reactivate;
+   - email sending (`core/mail` + Mailpit) and password reset;
+   - email verification (5.10), with the `requireVerified` gate and pending email changes.
+9. **Hardening:** rate limiting, helmet, and a security review.
+
+**Milestone:** the API is feature-complete and all the API and socket tests in section 14 pass.
+
+### Phase B: Web (`apps/web`)
+
+10. **Scaffold:**
+    - Vite + React + Tailwind, with the Vite proxy;
+    - the React plugins in the ESLint config;
+    - router and providers;
+    - `AppLayout` (sidebar / bottom tabs);
+    - the basic `shared/ui` components (Icon, Button, Avatar, Spinner, Modal, Tabs);
+    - the `notify` toast wrapper.
+11. **Auth:**
+    - `shared/api/client` (refresh-and-retry) and `AuthContext`;
+    - the login, register, reactivate, forgot-password, reset-password and verify-email pages;
+    - `VerifyEmailBanner`.
+12. **Posts + feed:** `usePaginatedList` / `useInfiniteScroll`, `HomePage`, `Composer`, `PostCard`, and the thread view.
+13. **Profiles + follows + search:** `ProfilePage` with tabs, the private-view state, follow lists, `FollowButton`, and the search page.
+14. **Likes + notifications:** optimistic like/follow with rollback, the notifications page with its follow-requests section, and the unread badge.
+15. **Realtime:** `SocketContext`, `useSocketEvent`, `usePostSubscription`, the new-posts banner, and live like counts and notifications.
+16. **Settings:**
+    - Profile;
+    - Account: username, email (including a pending change) and password;
+    - Privacy & Safety: the private toggle and blocked users;
+    - Deactivate.
+17. **E2E:** the Playwright suite (section 14, flows 1–8).
