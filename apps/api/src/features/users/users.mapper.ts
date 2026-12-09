@@ -1,5 +1,10 @@
-import type { Profile } from '@odin/shared';
-import { USER_SUMMARY_SELECT, toUserSummary } from '../../core/userDto.js';
+import type { Me, Profile } from '@odin/shared';
+import {
+  CURRENT_USER_SELECT,
+  USER_SUMMARY_SELECT,
+  toCurrentUser,
+  toUserSummary,
+} from '../../core/userDto.js';
 import { visibleUserWhere } from '../../core/visibility.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
@@ -52,4 +57,16 @@ export function toProfile(row: ProfileRow): Profile {
       blocking: row.blockedBy.length > 0,
     },
   };
+}
+
+/** Selects exactly the columns `toMe` needs. */
+export const ME_SELECT = Object.freeze({
+  ...CURRENT_USER_SELECT,
+  bio: true,
+} as const satisfies Prisma.UserSelect);
+
+export type MeRow = Prisma.UserGetPayload<{ select: typeof ME_SELECT }>;
+
+export function toMe(row: MeRow): Me {
+  return { ...toCurrentUser(row), bio: row.bio };
 }

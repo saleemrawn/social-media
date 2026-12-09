@@ -1,7 +1,18 @@
+import type { UpdateMeRequest } from '@odin/shared';
 import type { Request, Response } from 'express';
+import { matchedData } from 'express-validator';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import { invalidAvatar } from './avatar.js';
 import { removeAvatar, setAvatar } from './avatar.service.js';
+import { getMe, updateMe } from './me.service.js';
+
+export async function show(req: Request, res: Response): Promise<void> {
+  res.json(await getMe(authUser(req).id));
+}
+
+export async function update(req: Request, res: Response): Promise<void> {
+  res.json(await updateMe(authUser(req).id, matchedData<UpdateMeRequest>(req)));
+}
 
 export async function uploadAvatar(req: Request, res: Response): Promise<void> {
   if (!req.file) throw invalidAvatar('Choose an image to upload');
