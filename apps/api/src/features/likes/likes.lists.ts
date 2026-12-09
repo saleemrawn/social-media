@@ -2,8 +2,8 @@ import type { Paginated, PostDTO } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
 import { postSelect, toPostDTO } from '../../core/postDto.js';
+import { findContentUser } from '../../core/userLookup.js';
 import { livePostWhere } from '../posts/index.js';
-import { findContentUser } from '../users/index.js';
 
 /**
  * GET /users/:username/likes: the live posts the user liked whose authors the viewer can see,

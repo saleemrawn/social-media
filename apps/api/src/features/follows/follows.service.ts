@@ -1,8 +1,8 @@
 import type { FollowResponse } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
+import { findProfileUser } from '../../core/userLookup.js';
 import { createNotification, removeNotifications } from '../notifications/index.js';
-import { findProfileUser } from '../users/index.js';
 
 /**
  * POST /users/:username/follow (spec 5.4): a public account is followed at once, a private one

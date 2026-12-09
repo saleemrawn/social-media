@@ -1,9 +1,9 @@
 import type { Paginated, UserSummary } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
+import { findContentUser } from '../../core/userLookup.js';
 import { USER_SUMMARY_SELECT, toUserSummary, type UserSummarySource } from '../../core/userDto.js';
 import { visibleUserWhere } from '../../core/visibility.js';
-import { findContentUser } from '../users/index.js';
 
 /**
  * Follower and following lists, newest follow first. `Follow` has no id, so ties on `createdAt`

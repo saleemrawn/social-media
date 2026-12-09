@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { requireAuth } from '../../core/middleware/requireAuth.js';
 import { validate } from '../../core/middleware/validate.js';
 import { paginationValidators } from '../../core/pagination.js';
+import { usernameParam } from '../../core/userLookup.js';
 import * as controller from './users.controller.js';
-import { searchValidators, usernameParam } from './users.validators.js';
+import { searchValidators } from './users.validators.js';
 
 // `follows` shares the /users prefix, so each route authenticates itself instead of `use()`:
 // a request that falls through to the other router doesn't run the JWT strategy twice.

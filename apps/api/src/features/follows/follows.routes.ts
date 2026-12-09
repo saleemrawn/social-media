@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../core/middleware/requireAuth.js';
 import { validate } from '../../core/middleware/validate.js';
 import { paginationValidators } from '../../core/pagination.js';
-import { usernameParam } from '../users/index.js';
+import { usernameParam } from '../../core/userLookup.js';
 import * as controller from './follows.controller.js';
 
 // Mounted on /users next to `users`, so each route authenticates itself (see users.routes.ts).

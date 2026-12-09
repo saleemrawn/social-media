@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { requireAuth } from '../../core/middleware/requireAuth.js';
 import { validate } from '../../core/middleware/validate.js';
 import { paginationValidators } from '../../core/pagination.js';
+import { usernameParam } from '../../core/userLookup.js';
 import { postIdParam } from '../posts/index.js';
-import { usernameParam } from '../users/index.js';
 import * as controller from './likes.controller.js';
 
 // Both routers share a prefix with another feature's router (/posts, /users), so each route
