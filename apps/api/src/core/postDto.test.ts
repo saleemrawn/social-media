@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { toPostDTO, type PostRow } from './postDto.js';
+import { toLikeResponse, toPostDTO, type PostRow } from './postDto.js';
 
 const VIEWER_ID = '0d6f5c1e-0000-4000-8000-00000000000a';
 const CREATED_AT = new Date('2026-12-01T10:00:00.000Z');
@@ -57,6 +57,21 @@ describe('toPostDTO', () => {
       deleted: true,
       content: '',
       editedAt: editedAt.toISOString(),
+    });
+  });
+});
+
+describe('toLikeResponse', () => {
+  test('reports the count and whether the viewer liked it', () => {
+    const state = { likes: [{ userId: VIEWER_ID }], _count: { likes: 4 } };
+
+    expect(toLikeResponse(state)).toEqual({ likeCount: 4, likedByMe: true });
+  });
+
+  test('reports likedByMe false when the viewer has no like row', () => {
+    expect(toLikeResponse({ likes: [], _count: { likes: 0 } })).toEqual({
+      likeCount: 0,
+      likedByMe: false,
     });
   });
 });

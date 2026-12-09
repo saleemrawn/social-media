@@ -84,8 +84,12 @@ export function createFollowRequest(requesterId: string, targetId: string) {
   return prisma.followRequest.create({ data: { requesterId, targetId } });
 }
 
-export function createLike(userId: string, postId: string) {
-  return prisma.like.create({ data: { userId, postId } });
+export function createLike(
+  userId: string,
+  postId: string,
+  overrides: Partial<Pick<Prisma.LikeUncheckedCreateInput, 'createdAt'>> = {},
+) {
+  return prisma.like.create({ data: { userId, postId, ...overrides } });
 }
 
 export function createBlock(blockerId: string, blockedId: string) {

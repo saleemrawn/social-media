@@ -6,6 +6,7 @@ import { passport } from './core/passport.js';
 import { authRouter } from './features/auth/index.js';
 import { feedRouter } from './features/feed/index.js';
 import { followsRouter } from './features/follows/index.js';
+import { postLikesRouter, userLikesRouter } from './features/likes/index.js';
 import { notificationsRouter } from './features/notifications/index.js';
 import { postsRouter } from './features/posts/index.js';
 import { meRouter, usersRouter } from './features/users/index.js';
@@ -40,8 +41,10 @@ export function createApp(): Express {
   api.use('/feed', feedRouter);
   api.use('/me', meRouter);
   api.use('/notifications', notificationsRouter);
+  api.use('/posts', postLikesRouter);
   api.use('/posts', postsRouter);
   api.use('/users', followsRouter);
+  api.use('/users', userLikesRouter);
   api.use('/users', usersRouter);
 
   app.use('/api', api);

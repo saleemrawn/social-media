@@ -1,0 +1,29 @@
+import { Router } from 'express';
+import { requireAuth } from '../../core/middleware/requireAuth.js';
+import { validate } from '../../core/middleware/validate.js';
+import { paginationValidators } from '../../core/pagination.js';
+import { postIdParam } from '../posts/index.js';
+import { usernameParam } from '../users/index.js';
+import * as controller from './likes.controller.js';
+
+// Both routers share a prefix with another feature's router (/posts, /users), so each route
+// authenticates itself instead of `use()` (see users.routes.ts).
+
+// POST /like gets requireVerified in build step A15 and the likes rate limiter in A16.
+/** Mounted on /posts before `postsRouter`, whose `use(requireAuth)` would otherwise run first. */
+export const postLikesRouter = Router();
+
+postLikesRouter.post('/:id/like', requireAuth, postIdParam(), validate, controller.like);
+postLikesRouter.delete('/:id/like', requireAuth, postIdParam(), validate, controller.unlike);
+
+/** Mounted on /users: the profile Likes tab. */
+export const userLikesRouter = Router();
+
+userLikesRouter.get(
+  '/:username/likes',
+  requireAuth,
+  usernameParam(),
+  paginationValidators,
+  validate,
+  controller.list,
+);
