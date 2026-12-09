@@ -217,14 +217,16 @@ Private profile seen by a non-follower: the header is visible (avatar, display n
 
 ### 5.2 Posts and threads
 
-- Create a top-level post or a reply (`parentId`). A reply needs the parent to be visible to the author, and the parent must not be deleted.
+- Create a top-level post or a reply (`parentId`). A reply needs the parent to be visible to the author, and the parent must not be deleted. A missing, invisible or deleted parent gives `404`.
 - Edit any time, by the author only. The content is replaced, `editedAt` is set, and the UI shows "edited · {time}". No history is kept.
-- Delete is a soft delete (`deletedAt`). A deleted post that has replies shows as a tombstone "This post was deleted", and its replies stay visible. A deleted post with no replies disappears entirely. Likes on deleted posts are removed.
+- Delete is a soft delete (`deletedAt`). A deleted post that has replies shows as a tombstone "This post was deleted", and its replies stay visible. A deleted post with no replies disappears entirely (a direct fetch gives `404`). Likes on deleted posts are removed.
+  - A tombstone is a PostDTO with `deleted: true` and empty `content`. Tombstones only appear in thread views, never in the feed.
+  - A deleted post can't be edited or deleted again (`404`).
 - Thread view (`/post/:id`): the ancestor chain is shown above, the focused post in the middle, and direct replies below, oldest first and paginated. Click a reply to focus it.
 
 ### 5.3 Feed
 
-Home feed: the viewer's own top-level posts plus top-level posts from the users they follow, newest first, cursor-paginated. Replies are not shown in the feed. Posts by blocked or deactivated users are excluded.
+Home feed: the viewer's own top-level posts plus top-level posts from the users they follow, newest first, cursor-paginated. Replies and deleted posts are not shown in the feed. Posts by blocked or deactivated users are excluded.
 
 ### 5.4 Follows and private accounts
 
@@ -399,6 +401,11 @@ Base path is `/api`. JSON in and out.
 
 **PostDTO**: `{ id, author: UserSummary, content, createdAt, editedAt, deleted: boolean, parentId, likeCount, replyCount, likedByMe }`.
 
+- `likeCount` counts likes from users the viewer can see. `replyCount` counts replies that aren't deleted and whose author the viewer can see.
+- A tombstone has `deleted: true` and `content: ""`.
+
+**UnavailablePost**: `{ id, parentId, unavailable: true }`. It stands in for a post the viewer can't see inside a thread (5.1), without revealing its author or content. **ThreadPost** is `PostDTO | UnavailablePost`.
+
 **UserSummary**: `{ id, username, displayName, avatarUrl, isPrivate }`.
 
 **Profile**: `UserSummary + { bio, createdAt, followerCount, followingCount, postCount, relationship: { following, followedBy, requested, blocking } }`.
@@ -448,8 +455,8 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | **Posts**                                 |                                                                                                                                                          |
 | GET `/feed`                               | home feed                                                                                                                                                |
 | POST `/posts`                             | `{ content, parentId? }` _(verified only)_                                                                                                               |
-| GET `/posts/:id`                          | `{ post, ancestors: PostDTO[] }`                                                                                                                         |
-| GET `/posts/:id/replies`                  | direct replies, oldest first                                                                                                                             |
+| GET `/posts/:id`                          | `{ post: PostDTO, ancestors: ThreadPost[] }`, ancestors root first                                                                                       |
+| GET `/posts/:id/replies`                  | direct replies (`ThreadPost`), oldest first                                                                                                              |
 | PATCH `/posts/:id`                        | `{ content }` (author only) _(verified only)_                                                                                                            |
 | DELETE `/posts/:id`                       | soft delete (author only)                                                                                                                                |
 | POST `/posts/:id/like`                    | like (idempotent) _(verified only)_                                                                                                                      |
