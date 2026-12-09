@@ -28,7 +28,7 @@ Images in posts, reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-conte
 | Icons                | Lucide ([lucide.dev](https://lucide.dev)) via `lucide-react`                                                                                                                                                                                                                                                                             |
 | Toasts               | `react-hot-toast`                                                                                                                                                                                                                                                                                                                        |
 | Validation           | express-validator on the API. Shared constants and hand-written TS types live in `packages/shared`, and the frontend runs simple form checks built from the same constants.                                                                                                                                                              |
-| Auth                 | bcrypt password hashing (`bcrypt` package, cost factor 12), `jsonwebtoken` for access JWTs                                                                                                                                                                                                                                               |
+| Auth                 | Passport (`passport`, no sessions): `passport-local` for login and `passport-jwt` for bearer access tokens. bcrypt password hashing (`bcrypt` package, cost factor 12), `jsonwebtoken` to sign access JWTs                                                                                                                               |
 | Uploads              | multer (in-memory) + sharp; files on local disk                                                                                                                                                                                                                                                                                          |
 | Email                | nodemailer over SMTP. In dev, [Mailpit](https://mailpit.axllent.org) (a local single binary: SMTP on `:1025`, web inbox on `:8025`).                                                                                                                                                                                                     |
 | Rate limiting        | express-rate-limit (in-memory store)                                                                                                                                                                                                                                                                                                     |
@@ -56,6 +56,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 │  │     │  ├─ config.ts        # env loading
 │  │     │  ├─ db.ts            # Prisma client
 │  │     │  ├─ errors.ts        # AppError + error codes
+│  │     │  ├─ passport.ts      # Passport setup: JWT strategy, authenticate() bridge to the error envelope
 │  │     │  ├─ pagination.ts    # cursor encode/decode helpers
 │  │     │  ├─ visibility.ts    # canView(viewer, user) + Prisma where-clauses (rules 5.1)
 │  │     │  ├─ mail/            # nodemailer transport from config, sendMail(), text + HTML templates
@@ -371,8 +372,12 @@ A user proves they control their email address by clicking a single-use link. Un
 - **App boot:** the SPA calls `/auth/refresh` to restore the session. A 401 response means the user is logged out.
 - **API client:** on a `401` from any call, it does one single-flight refresh, retries the call once, and otherwise logs the user out.
 - **Logout:** revokes the current refresh token and clears the cookie.
+- **Passport:** all strategies run with `session: false`. A strategy failure becomes the usual `401` error envelope (never Passport's plain-text `401` or a `WWW-Authenticate` challenge).
+  - `POST /auth/login` checks credentials with `passport-local` (`identifier` + `password`), after the express-validator chain.
+  - Register, refresh rotation and logout are custom; Passport has no stateless refresh flow.
+  - The socket.io handshake can't run Passport middleware, so it verifies the access token with the same secret, algorithm and `sub` rules from `core/accessToken.ts`.
 - **Middleware:**
-  - `requireAuth` verifies the JWT and loads the user, including `emailVerifiedAt`.
+  - `requireAuth` is the `passport-jwt` strategy: it verifies the JWT and loads the user, including `emailVerifiedAt`.
   - Deactivated users get `401`.
   - `requireVerified` runs after `requireAuth` on the gated routes and returns `403 EMAIL_NOT_VERIFIED` for unverified users (5.10).
   - An `optionalViewer` variant is not needed, because every route requires auth except `/auth/*` and static uploads.
