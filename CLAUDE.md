@@ -1,0 +1,91 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
+
+Current state: Phase A (API) is in progress. Build steps 1–3 are done (scaffold, auth, posts/threads/feed), so `users`, `follows`, `likes`, `blocks`, `notifications`, `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts), the blocks/private rules in [visibility.ts](apps/api/src/core/visibility.ts)).
+
+## Commands
+
+Run from the repo root (npm workspaces: `@odin/api`, `@odin/shared`):
+
+```sh
+npm run dev            # API in watch mode (tsx)
+npm test               # all workspaces (Vitest)
+npm run test:coverage  # enforces 80% lines/functions/branches/statements per workspace
+npm run typecheck
+npm run lint           # eslint . (type-checked rules, one root config)
+npm run format         # / format:check (Prettier)
+npm run build
+npm run db:migrate     # prisma migrate dev
+npm run db:seed        # Faker seed
+```
+
+Single test file or test name (run inside the workspace):
+
+```sh
+cd apps/api && npx vitest run src/features/posts/posts.test.ts
+cd apps/api && npx vitest run -t "returns 404 when"
+```
+
+After changing `prisma/schema.prisma`, run `npm run db:generate --workspace=@odin/api`. The client is generated into `apps/api/src/generated/prisma` (gitignored) and typecheck, lint and tests all need it.
+
+Setup: copy `apps/api/.env.example` to `apps/api/.env`. The API tests need `DATABASE_URL_TEST`, a separate database.
+
+## Architecture
+
+### Workspaces and module resolution
+
+- ESM throughout, `module: NodeNext`: relative imports **must** end in `.js`. `verbatimModuleSyntax` plus the `consistent-type-imports` lint rule mean type-only imports use `import type`.
+- `packages/shared` holds constants (limits, regexes, enums), hand-written request/response types and pure validators, grouped by feature (`src/posts.ts`, `src/users.ts`, …), re-exported from `src/index.ts`. The API's express-validator chains and the future web form checks are both built from these constants, so change limits there and not in the apps.
+- The shared package exports a custom `@odin/source` condition that points at `src/index.ts`. `tsconfig.base.json` (`customConditions`), `tsx --conditions=@odin/source` (dev and seed) and a Vitest alias all use it, so the API consumes shared **source** with no build step. Only `npm run build` uses `dist/`.
+
+### API layout (`apps/api/src`)
+
+Organised by feature, not by layer. `app.ts` mounts each feature's router under `/api`; `server.ts` is the HTTP bootstrap.
+
+Each feature folder (`features/<name>/`) follows the same split:
+
+- `<name>.routes.ts`: wiring only (rate limiters → validators → `validate` → controller)
+- `<name>.validators.ts`: express-validator chains
+- `<name>.controller.ts`: HTTP only; reads `matchedData(req)` (never `req.body`, so unknown fields are dropped), calls the service, sends the response
+- `<name>.service.ts`: business logic, authorization, Prisma queries
+- `<name>.mapper.ts`: Prisma row → DTO, only where needed
+- `<name>.test.ts`: Supertest integration tests, co-located
+- `index.ts`: the feature's public API
+
+**Dependency rules are enforced by ESLint** (`no-restricted-imports` in [eslint.config.js](eslint.config.js)):
+
+1. A feature imports another feature only through `../<other>/index.js`, never its internal files.
+2. `core/` never imports from `features/`. Move shared code into `core/` instead.
+3. Cross-feature side effects go in one direction (e.g. `likes` calls `notifications`, never the reverse).
+
+`core/` holds the cross-cutting pieces:
+
+- `config.ts`: validated env, frozen. It loads `apps/api/.env` itself; `NODE_ENV=test` switches `databaseUrl` to `DATABASE_URL_TEST`.
+- `db.ts`: the Prisma client (pg adapter), the `Db` type (client or transaction client, so helpers can run inside `$transaction`), and `isUniqueViolation` / `isRecordNotFound`.
+- `errors.ts`: `AppError`. Throw it from services; `middleware/errorHandler.ts` turns it into the `{ error: { code, message, details? } }` envelope.
+- `passport.ts`, `accessToken.ts`, `middleware/requireAuth.ts`: Passport runs with `session: false`. Strategy failures must produce the JSON 401 envelope, never Passport's plain-text 401.
+- `visibility.ts`: **the single definition of who can see whose content** (spec 5.1). Every service filters with `visibleUserWhere(viewerId)` or checks `canView`; never re-implement the rules inline.
+- `pagination.ts`: opaque `(createdAt, id)` keyset cursors (`keysetWhere`, `keysetOrderBy`, `toPage`, `paginationValidators`). Every list endpoint returns `{ items, nextCursor }`.
+
+Posts use soft delete. A deleted post with replies is a tombstone (`deleted: true`, empty content) and appears only in thread views. Invisible posts inside a thread become "unavailable" placeholders. The queries for this are in `posts.queries.ts` and `posts.thread.ts`.
+
+### Tests
+
+- API tests hit a real Postgres test DB. `test/global-setup.ts` runs `prisma migrate deploy` against `DATABASE_URL_TEST` once per run; `test/setup.ts` truncates every table before **each** test. `fileParallelism: false` is required because all files share one DB.
+- Helpers live in `apps/api/test/`: `factories.ts` (Faker defaults, low bcrypt cost, password `TEST_PASSWORD`) and `auth.ts` (`authHeader(user)` for a Bearer header). Tests override the fields they assert on, and each test file seeds Faker.
+- Unit tests (`*.test.ts`) sit next to the module they cover in `core/` and `packages/shared`.
+
+## Git
+
+Commit format is `<type>(<scope>): <description>`, where scope is the workspace changed (`api`, `web`, `shared`). Leave out the scope for repo-wide changes such as `docs:` for SPEC.md or `chore:` for tooling. Write the optional body as bullet points. Don't commit until the user has reviewed the change. More rules are in `.claude/rules/`.
+
+## Local environment notes
+
+- The local machine runs Node 26 and PostgreSQL 18, but the code targets Node ≥22.12 (`@types/node` is pinned to ^22).
+- Keep `prisma` and `@prisma/client` on ^7.10, because npm `latest` points at an 8.x pre-release. TypeScript stays at ~6.0 because typescript-eslint 8 doesn't support newer versions.
+- Prisma 7 refuses destructive commands (`migrate reset`, etc.) from AI agents without the user's explicit consent. Ask first.
