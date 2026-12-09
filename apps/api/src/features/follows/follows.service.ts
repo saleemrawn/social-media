@@ -1,6 +1,7 @@
 import type { FollowResponse } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
+import { createNotification, removeNotifications } from '../notifications/index.js';
 import { findProfileUser } from '../users/index.js';
 
 /**
@@ -19,26 +20,41 @@ export async function followUser(viewerId: string, username: string): Promise<Fo
   });
   if (existing) return { state: 'following' };
 
+  const event = { actorId: viewerId, recipientId: target.id };
   if (target.isPrivate) {
-    await prisma.followRequest.createMany({ data: [request], skipDuplicates: true });
-    // Build step A5: a FOLLOW_REQUEST notification when a request was created.
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.followRequest.createMany({
+        data: [request],
+        skipDuplicates: true,
+      });
+      // Only a new request notifies, so repeating the call never duplicates the notification.
+      if (count > 0) await createNotification(tx, { type: 'FOLLOW_REQUEST', ...event });
+    });
     return { state: 'requested' };
   }
-  // A request left over from when the account was private is settled by the follow itself.
-  await prisma.$transaction([
-    prisma.follow.createMany({ data: [pair], skipDuplicates: true }),
-    prisma.followRequest.deleteMany({ where: request }),
-  ]);
-  // Build step A5: a FOLLOW notification when a follow was created.
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.follow.createMany({ data: [pair], skipDuplicates: true });
+    if (count > 0) await createNotification(tx, { type: 'FOLLOW', ...event });
+    // A request left over from when the account was private is settled by the follow itself.
+    await tx.followRequest.deleteMany({ where: request });
+    await removeNotifications(tx, { types: ['FOLLOW_REQUEST'], ...event });
+  });
   return { state: 'following' };
 }
 
-/** DELETE /users/:username/follow: unfollows, or cancels a pending request. Idempotent. */
+/**
+ * DELETE /users/:username/follow: unfollows, or cancels a pending request, and takes back its
+ * notification (spec 5.7). Idempotent.
+ */
 export async function unfollowUser(viewerId: string, username: string): Promise<void> {
   const target = await findProfileUser(viewerId, username);
-  await prisma.$transaction([
-    prisma.follow.deleteMany({ where: { followerId: viewerId, followingId: target.id } }),
-    prisma.followRequest.deleteMany({ where: { requesterId: viewerId, targetId: target.id } }),
-  ]);
-  // Build step A5: remove the FOLLOW / FOLLOW_REQUEST notification (spec 5.7).
+  await prisma.$transaction(async (tx) => {
+    await tx.follow.deleteMany({ where: { followerId: viewerId, followingId: target.id } });
+    await tx.followRequest.deleteMany({ where: { requesterId: viewerId, targetId: target.id } });
+    await removeNotifications(tx, {
+      types: ['FOLLOW', 'FOLLOW_REQUEST'],
+      actorId: viewerId,
+      recipientId: target.id,
+    });
+  });
 }

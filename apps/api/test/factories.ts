@@ -91,3 +91,18 @@ export function createLike(userId: string, postId: string) {
 export function createBlock(blockerId: string, blockedId: string) {
   return prisma.block.create({ data: { blockerId, blockedId } });
 }
+
+export type NotificationOverrides = Partial<
+  Pick<Prisma.NotificationUncheckedCreateInput, 'type' | 'postId' | 'readAt' | 'createdAt'>
+>;
+
+/** A FOLLOW notification from `actorId` to `recipientId` unless overridden. */
+export function createNotification(
+  recipientId: string,
+  actorId: string,
+  overrides: NotificationOverrides = {},
+) {
+  return prisma.notification.create({
+    data: { recipientId, actorId, type: 'FOLLOW', ...overrides },
+  });
+}

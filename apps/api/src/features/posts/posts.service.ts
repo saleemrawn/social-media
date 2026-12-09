@@ -2,16 +2,27 @@ import type { CreatePostRequest, PostDTO, UpdatePostRequest } from '@odin/shared
 import { isRecordNotFound, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { postSelect, toPostDTO } from '../../core/postDto.js';
+import { createNotification, removeNotifications } from '../notifications/index.js';
 import { livePostWhere, postNotFound } from './posts.queries.js';
 
-/** The thread root for a new reply. The parent must be live and visible, or it is a 404. */
-async function replyRootFor(viewerId: string, parentId: string): Promise<string> {
+interface ReplyTarget {
+  parentId: string;
+  rootId: string;
+  parentAuthorId: string;
+}
+
+/** Where a new reply goes. The parent must be live and visible, or it is a 404. */
+async function replyTargetFor(viewerId: string, parentId: string): Promise<ReplyTarget> {
   const parent = await prisma.post.findFirst({
     where: { id: parentId, ...livePostWhere(viewerId) },
-    select: { id: true, rootId: true },
+    select: { id: true, rootId: true, authorId: true },
   });
   if (!parent) throw postNotFound();
-  return parent.rootId ?? parent.id;
+  return {
+    parentId: parent.id,
+    rootId: parent.rootId ?? parent.id,
+    parentAuthorId: parent.authorId,
+  };
 }
 
 /** 404 unless the post is live and visible; 403 unless `viewerId` wrote it. */
@@ -31,12 +42,28 @@ function ownLivePostWhere(viewerId: string, postId: string) {
   return { id: postId, authorId: viewerId, deletedAt: null };
 }
 
+/** A reply notifies the parent's author (spec 5.7), in the same transaction as the post. */
 export async function createPost(viewerId: string, input: CreatePostRequest): Promise<PostDTO> {
-  const parentId = input.parentId ?? null;
-  const rootId = parentId ? await replyRootFor(viewerId, parentId) : null;
-  const row = await prisma.post.create({
-    data: { authorId: viewerId, content: input.content, parentId, rootId },
-    select: postSelect(viewerId),
+  const target = input.parentId ? await replyTargetFor(viewerId, input.parentId) : null;
+  const row = await prisma.$transaction(async (tx) => {
+    const post = await tx.post.create({
+      data: {
+        authorId: viewerId,
+        content: input.content,
+        parentId: target?.parentId ?? null,
+        rootId: target?.rootId ?? null,
+      },
+      select: postSelect(viewerId),
+    });
+    if (target) {
+      await createNotification(tx, {
+        type: 'REPLY',
+        actorId: viewerId,
+        recipientId: target.parentAuthorId,
+        postId: post.id,
+      });
+    }
+    return post;
   });
   return toPostDTO(row);
 }
@@ -62,7 +89,7 @@ export async function updatePost(
   }
 }
 
-/** Soft delete: sets `deletedAt` and removes the post's likes (spec 5.2). */
+/** Soft delete: sets `deletedAt`, removes the post's likes and its REPLY notification (5.2, 5.7). */
 export async function deletePost(viewerId: string, postId: string): Promise<void> {
   await assertOwnLivePost(viewerId, postId);
   await prisma.$transaction(async (tx) => {
@@ -72,5 +99,6 @@ export async function deletePost(viewerId: string, postId: string): Promise<void
     });
     if (count === 0) throw postNotFound();
     await tx.like.deleteMany({ where: { postId } });
+    await removeNotifications(tx, { types: ['REPLY'], actorId: viewerId, postId });
   });
 }
