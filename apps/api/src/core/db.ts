@@ -3,6 +3,7 @@ import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { config } from './config.js';
 
 const UNIQUE_VIOLATION_CODE = 'P2002';
+const RECORD_NOT_FOUND_CODE = 'P2025';
 
 export const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: config.databaseUrl }),
@@ -15,5 +16,12 @@ export type Db = PrismaClient | Prisma.TransactionClient;
 export function isUniqueViolation(error: unknown): boolean {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError && error.code === UNIQUE_VIOLATION_CODE
+  );
+}
+
+/** True when an update or delete matched no row (e.g. its `where` guard no longer holds). */
+export function isRecordNotFound(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === RECORD_NOT_FOUND_CODE
   );
 }

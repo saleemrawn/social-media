@@ -11,13 +11,18 @@ export type UserSummarySource = Pick<
 export type CurrentUserSource = UserSummarySource &
   Pick<User, 'email' | 'emailVerifiedAt' | 'pendingEmail'>;
 
-/** Selects exactly the columns `CurrentUserSource` needs. */
-export const CURRENT_USER_SELECT = Object.freeze({
+/** Selects exactly the columns `UserSummarySource` needs. */
+export const USER_SUMMARY_SELECT = Object.freeze({
   id: true,
   username: true,
   displayName: true,
   avatarPath: true,
   isPrivate: true,
+} as const satisfies Prisma.UserSelect);
+
+/** Selects exactly the columns `CurrentUserSource` needs. */
+export const CURRENT_USER_SELECT = Object.freeze({
+  ...USER_SUMMARY_SELECT,
   email: true,
   emailVerifiedAt: true,
   pendingEmail: true,

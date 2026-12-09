@@ -9,3 +9,14 @@ export function validatePostContent(value: string): string | null {
   if (length > POST_MAX_LENGTH) return `Post must be at most ${POST_MAX_LENGTH} characters`;
   return null;
 }
+
+/** POST /posts: a top-level post, or a reply when `parentId` is set. */
+export interface CreatePostRequest {
+  content: string;
+  parentId?: string;
+}
+
+/** PATCH /posts/:id */
+export interface UpdatePostRequest {
+  content: string;
+}

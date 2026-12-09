@@ -56,3 +56,19 @@ export interface NotificationDTO {
   read: boolean;
   createdAt: string;
 }
+
+/** A post the viewer may not see, shown in a thread as "This post is unavailable" (spec 5.1). */
+export interface UnavailablePost {
+  id: string;
+  parentId: string | null;
+  unavailable: true;
+}
+
+/** An entry in a thread: an ancestor of the focused post, or one of its replies. */
+export type ThreadPost = PostDTO | UnavailablePost;
+
+/** GET /posts/:id: the focused post and its ancestor chain, root first. */
+export interface ThreadResponse {
+  post: PostDTO;
+  ancestors: ThreadPost[];
+}
