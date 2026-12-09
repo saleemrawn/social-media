@@ -92,8 +92,12 @@ export function createLike(
   return prisma.like.create({ data: { userId, postId, ...overrides } });
 }
 
-export function createBlock(blockerId: string, blockedId: string) {
-  return prisma.block.create({ data: { blockerId, blockedId } });
+export function createBlock(
+  blockerId: string,
+  blockedId: string,
+  overrides: Partial<Pick<Prisma.BlockUncheckedCreateInput, 'createdAt'>> = {},
+) {
+  return prisma.block.create({ data: { blockerId, blockedId, ...overrides } });
 }
 
 export type NotificationOverrides = Partial<

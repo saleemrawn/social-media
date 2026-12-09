@@ -1,7 +1,8 @@
 import type { FollowResponse } from '@odin/shared';
-import { prisma } from '../../core/db.js';
+import { prisma, type Db } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { findProfileUser } from '../../core/userLookup.js';
+import { isBlockedByViewer } from '../../core/visibility.js';
 import { createNotification, removeNotifications } from '../notifications/index.js';
 
 /**
@@ -11,6 +12,10 @@ import { createNotification, removeNotifications } from '../notifications/index.
 export async function followUser(viewerId: string, username: string): Promise<FollowResponse> {
   const target = await findProfileUser(viewerId, username);
   if (target.id === viewerId) throw new AppError('FORBIDDEN', 'You cannot follow yourself');
+  // A user who blocks the viewer is already a 404 from the lookup (spec 5.5).
+  if (isBlockedByViewer(target)) {
+    throw new AppError('FORBIDDEN', 'Unblock this account to follow it');
+  }
 
   const pair = { followerId: viewerId, followingId: target.id };
   const request = { requesterId: viewerId, targetId: target.id };
@@ -42,19 +47,31 @@ export async function followUser(viewerId: string, username: string): Promise<Fo
   return { state: 'following' };
 }
 
+/** Removes one user's follow of, or pending request to, another, with its notification. */
+async function removeFollow(db: Db, followerId: string, followingId: string): Promise<void> {
+  await db.follow.deleteMany({ where: { followerId, followingId } });
+  await db.followRequest.deleteMany({ where: { requesterId: followerId, targetId: followingId } });
+  await removeNotifications(db, {
+    types: ['FOLLOW', 'FOLLOW_REQUEST'],
+    actorId: followerId,
+    recipientId: followingId,
+  });
+}
+
 /**
  * DELETE /users/:username/follow: unfollows, or cancels a pending request, and takes back its
  * notification (spec 5.7). Idempotent.
  */
 export async function unfollowUser(viewerId: string, username: string): Promise<void> {
   const target = await findProfileUser(viewerId, username);
-  await prisma.$transaction(async (tx) => {
-    await tx.follow.deleteMany({ where: { followerId: viewerId, followingId: target.id } });
-    await tx.followRequest.deleteMany({ where: { requesterId: viewerId, targetId: target.id } });
-    await removeNotifications(tx, {
-      types: ['FOLLOW', 'FOLLOW_REQUEST'],
-      actorId: viewerId,
-      recipientId: target.id,
-    });
-  });
+  await prisma.$transaction((tx) => removeFollow(tx, viewerId, target.id));
+}
+
+/**
+ * Removes follows and pending requests in both directions, as if each side had unfollowed the
+ * other (spec 5.5: blocking). It runs in the caller's transaction.
+ */
+export async function removeFollowsBetween(db: Db, userId: string, otherId: string): Promise<void> {
+  await removeFollow(db, userId, otherId);
+  await removeFollow(db, otherId, userId);
 }

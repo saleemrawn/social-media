@@ -1,5 +1,6 @@
 import type { NotificationType } from '@odin/shared';
 import type { Db } from '../../core/db.js';
+import { blockBetweenWhere } from '../../core/visibility.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 /** What happened, by whom, to whom: the source action of a notification (spec 5.7). */
@@ -19,11 +20,16 @@ export interface NotificationMatch {
 }
 
 /**
- * Records a notification. Self-actions never notify (spec 5.7). Callers pass their transaction so
- * the notification commits with the action that caused it.
+ * Records a notification. Self-actions and blocked pairs never notify (spec 5.7). Callers pass
+ * their transaction so the notification commits with the action that caused it.
  */
 export async function createNotification(db: Db, event: NotificationEvent): Promise<void> {
-  if (event.actorId === event.recipientId) return;
+  const { actorId, recipientId } = event;
+  if (actorId === recipientId) return;
+  // Visibility already stops every action between a blocked pair; this covers a block that
+  // lands while the action is in flight.
+  const blocks = await db.block.count({ where: blockBetweenWhere(actorId, recipientId) });
+  if (blocks > 0) return;
   await db.notification.create({ data: { ...event } });
 }
 

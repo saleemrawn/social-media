@@ -5,8 +5,9 @@ import { prisma } from './db.js';
 import { AppError } from './errors.js';
 import {
   canView,
+  isBlockedByViewer,
+  profilePageWhere,
   visibilitySelect,
-  visibleProfileWhere,
   type VisibilitySubject,
 } from './visibility.js';
 
@@ -31,12 +32,15 @@ export function userNotFound(): AppError {
   return new AppError('NOT_FOUND', 'User not found');
 }
 
-/** The user named `username`, if `viewerId` may see their profile header (spec 5.1). */
+/**
+ * The user named `username`, if `viewerId` may open their profile page (spec 5.1, 5.5). A user who
+ * blocks the viewer is not found; one the viewer blocks is, so the page can offer to unblock.
+ */
 export function profileWhere(viewerId: string, username: string): Prisma.UserWhereInput {
-  return { AND: [{ username }, visibleProfileWhere(viewerId)] };
+  return { AND: [{ username }, profilePageWhere(viewerId)] };
 }
 
-/** The user behind a profile header the viewer may see (spec 5.1), or 404. */
+/** The user behind a profile page the viewer may open (spec 5.1, 5.5), or 404. */
 export async function findProfileUser(viewerId: string, username: string): Promise<ProfileUser> {
   const user = await prisma.user.findFirst({
     where: profileWhere(viewerId, username),
@@ -48,11 +52,13 @@ export async function findProfileUser(viewerId: string, username: string): Promi
 
 /**
  * The user whose content (posts, replies, likes, follow lists) the viewer may see. An unknown or
- * deactivated user is a 404; a private account the viewer doesn't follow is a 403, since its
- * profile header is visible anyway (spec 5.1).
+ * deactivated user, or one who blocks the viewer, is a 404. A user the viewer blocks, or a private
+ * account the viewer doesn't follow, is a 403, since its profile header is visible anyway
+ * (spec 5.1, 5.5).
  */
 export async function findContentUser(viewerId: string, username: string): Promise<ProfileUser> {
   const user = await findProfileUser(viewerId, username);
+  if (isBlockedByViewer(user)) throw new AppError('FORBIDDEN', 'You have blocked this account');
   if (!canView(viewerId, user)) throw new AppError('FORBIDDEN', 'This account is private');
   return user;
 }

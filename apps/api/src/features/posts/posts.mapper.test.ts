@@ -21,6 +21,8 @@ function row(overrides: Partial<PostRow> = {}): PostRow {
       isPrivate: false,
       deactivatedAt: null,
       followers: [],
+      blocking: [],
+      blockedBy: [],
     },
     likes: [],
     _count: { likes: 3, replies: 2 },
