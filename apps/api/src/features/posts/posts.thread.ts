@@ -1,7 +1,8 @@
 import type { Paginated, ThreadPost, ThreadResponse } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
-import { postSelect, toPostDTO, toThreadPost, type PostRow } from './posts.mapper.js';
+import { postSelect, toPostDTO, type PostRow } from '../../core/postDto.js';
+import { toThreadPost } from './posts.mapper.js';
 import { SHOWN_IN_THREAD_WHERE, fetchablePostWhere, postNotFound } from './posts.queries.js';
 
 async function findFetchablePost(viewerId: string, postId: string): Promise<PostRow> {

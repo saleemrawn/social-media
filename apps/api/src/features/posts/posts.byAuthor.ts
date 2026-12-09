@@ -1,7 +1,8 @@
 import type { Paginated, PostDTO, UserReply } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
-import { postSelect, toPostDTO, toThreadPost } from './posts.mapper.js';
+import { postSelect, toPostDTO } from '../../core/postDto.js';
+import { toThreadPost } from './posts.mapper.js';
 
 /**
  * Profile tabs (spec 5.1, section 7). Callers check that the viewer can see `authorId`'s content;

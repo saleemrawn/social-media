@@ -1,7 +1,7 @@
 import type { CreatePostRequest, PostDTO, UpdatePostRequest } from '@odin/shared';
 import { isRecordNotFound, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
-import { postSelect, toPostDTO } from './posts.mapper.js';
+import { postSelect, toPostDTO } from '../../core/postDto.js';
 import { livePostWhere, postNotFound } from './posts.queries.js';
 
 /** The thread root for a new reply. The parent must be live and visible, or it is a 404. */

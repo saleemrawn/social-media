@@ -1,8 +1,8 @@
 import type { Paginated, PostDTO } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
+import { postSelect, toPostDTO } from '../../core/postDto.js';
 import { visibleUserWhere } from '../../core/visibility.js';
-import { postSelect, toPostDTO } from '../posts/index.js';
 
 /**
  * The home feed (spec 5.3): live top-level posts by the viewer and the users they follow, by
