@@ -59,6 +59,8 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 │  │     │  ├─ passport.ts      # Passport setup: JWT strategy, authenticate() bridge to the error envelope
 │  │     │  ├─ pagination.ts    # cursor encode/decode helpers
 │  │     │  ├─ visibility.ts    # canView(viewer, user) + Prisma where-clauses (rules 5.1)
+│  │     │  ├─ userDto.ts       # UserSummary / CurrentUser mapping
+│  │     │  ├─ postDto.ts       # postSelect + PostDTO mapping (shared by posts, feed, notifications…)
 │  │     │  ├─ mail/            # nodemailer transport from config, sendMail(), text + HTML templates
 │  │     │  ├─ realtime/        # socket.io server, auth handshake, emit helpers
 │  │     │  └─ middleware/      # requireAuth, requireVerified, validate, rateLimit, errorHandler
@@ -66,7 +68,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 │  │        ├─ auth/            # register, login, refresh, logout, reactivate, forgot/reset password,
 │  │        │                   # email verification (tokens, verify, resend)
 │  │        ├─ users/           # profiles, search, /me settings, avatar, deactivate
-│  │        ├─ posts/           # create/edit/delete, threads, replies, PostDTO mapping
+│  │        ├─ posts/           # create/edit/delete, threads, replies
 │  │        ├─ likes/
 │  │        ├─ feed/
 │  │        ├─ follows/         # follows, follow requests, follower/following lists
@@ -253,7 +255,9 @@ A user can like any post visible to them, once per post. They can unlike. The po
 
 - Created for: like, reply (to the parent's author), follow, follow request, follow accepted.
 - Never created for self-actions or between blocked users.
-- Removed when the source action is undone: unlike, unfollow, a cancelled request, a deleted reply.
+- Removed when the source action is undone: unlike, unfollow, a cancelled request, a deleted reply. A request settled by a direct follow (the account went public) swaps its `FOLLOW_REQUEST` for a `FOLLOW`.
+- Repeating an idempotent action (follow, like) never creates a second notification.
+- The list and the unread count hide notifications whose actor is no longer visible (deactivated, or blocked from A9) or whose post the viewer can no longer see. A private requester stays listed.
 - A list view, newest first, with an unread badge and a "mark all read" action.
 
 ### 5.8 Account settings and lifecycle
@@ -467,9 +471,9 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | POST `/posts/:id/like`                    | like (idempotent) _(verified only)_                                                                                                                      |
 | DELETE `/posts/:id/like`                  | unlike (idempotent)                                                                                                                                      |
 | **Notifications**                         |                                                                                                                                                          |
-| GET `/notifications`                      | list: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`                                                                                |
-| GET `/notifications/unread-count`         | `{ count }`                                                                                                                                              |
-| POST `/notifications/read`                | `{ ids? }`; omitting `ids` marks all read                                                                                                                |
+| GET `/notifications`                      | newest first: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`; `post` is set for `LIKE` (the liked post) and `REPLY` (the reply)     |
+| GET `/notifications/unread-count`         | `{ count }` of unread notifications, counted over the same set the list shows                                                                            |
+| POST `/notifications/read`                | `{ ids? }` (1–100 UUIDs) → `204`; omitting `ids` marks all read. Ids that aren't the viewer's are ignored, and a read time is never overwritten          |
 
 Static files: `GET /uploads/avatars/:file`.
 
