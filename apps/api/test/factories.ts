@@ -72,8 +72,12 @@ export function createReply(
   });
 }
 
-export function createFollow(followerId: string, followingId: string) {
-  return prisma.follow.create({ data: { followerId, followingId } });
+export function createFollow(
+  followerId: string,
+  followingId: string,
+  overrides: Partial<Pick<Prisma.FollowUncheckedCreateInput, 'createdAt'>> = {},
+) {
+  return prisma.follow.create({ data: { followerId, followingId, ...overrides } });
 }
 
 export function createFollowRequest(requesterId: string, targetId: string) {

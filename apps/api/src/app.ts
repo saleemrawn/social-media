@@ -1,11 +1,17 @@
 import express, { type Express } from 'express';
+import { join } from 'node:path';
+import { config } from './core/config.js';
 import { errorHandler, notFoundHandler } from './core/middleware/errorHandler.js';
 import { passport } from './core/passport.js';
 import { authRouter } from './features/auth/index.js';
 import { feedRouter } from './features/feed/index.js';
+import { followsRouter } from './features/follows/index.js';
 import { postsRouter } from './features/posts/index.js';
+import { meRouter, usersRouter } from './features/users/index.js';
 
 const JSON_BODY_LIMIT = '16kb';
+/** Avatar file names are random and never reused, so browsers may cache them for good. */
+const AVATAR_CACHE_MAX_AGE = '1y';
 
 /** Builds the Express app. Each feature's router is mounted on `api` as it is built. */
 export function createApp(): Express {
@@ -14,13 +20,27 @@ export function createApp(): Express {
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(passport.initialize());
 
+  // Public, like the SPA's <img> tags expect (spec section 6); everything under /api needs auth.
+  app.use(
+    '/uploads/avatars',
+    express.static(join(config.uploadDir, 'avatars'), {
+      index: false,
+      dotfiles: 'ignore',
+      immutable: true,
+      maxAge: AVATAR_CACHE_MAX_AGE,
+    }),
+  );
+
   const api = express.Router();
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
   api.use('/auth', authRouter);
   api.use('/feed', feedRouter);
+  api.use('/me', meRouter);
   api.use('/posts', postsRouter);
+  api.use('/users', followsRouter);
+  api.use('/users', usersRouter);
 
   app.use('/api', api);
   app.use('/api', notFoundHandler);

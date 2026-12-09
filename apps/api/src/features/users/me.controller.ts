@@ -1,0 +1,14 @@
+import type { Request, Response } from 'express';
+import { authUser } from '../../core/middleware/requireAuth.js';
+import { invalidAvatar } from './avatar.js';
+import { removeAvatar, setAvatar } from './avatar.service.js';
+
+export async function uploadAvatar(req: Request, res: Response): Promise<void> {
+  if (!req.file) throw invalidAvatar('Choose an image to upload');
+  res.json(await setAvatar(authUser(req).id, req.file.buffer));
+}
+
+export async function deleteAvatar(req: Request, res: Response): Promise<void> {
+  await removeAvatar(authUser(req).id);
+  res.sendStatus(204);
+}

@@ -25,9 +25,15 @@ export interface PageQuery {
 
 type Bound<T> = { lt: T } | { gt: T };
 
-/** A Prisma `where` fragment for any model with `createdAt` and `id` columns. */
-export interface KeysetWhere {
-  OR?: [{ createdAt: Bound<Date> }, { createdAt: Date; id: Bound<string> }];
+/**
+ * The column that breaks `createdAt` ties: `id` by default. Tables without one (such as `Follow`)
+ * name another unique-per-list column, and the cursor's `id` then holds that column's value.
+ */
+type Tiebreaker = string;
+
+/** A Prisma `where` fragment for any model with `createdAt` and a tiebreaker column. */
+export interface KeysetWhere<K extends Tiebreaker = 'id'> {
+  OR?: [{ createdAt: Bound<Date> }, { createdAt: Date } & Record<K, Bound<string>>];
 }
 
 export function encodeCursor(cursor: Cursor): string {
@@ -61,20 +67,24 @@ function bound<T>(direction: SortDirection, value: T): Bound<T> {
 }
 
 /** Rows strictly after `cursor` in the given order; no filter on the first page. */
-export function keysetWhere(cursor: Cursor | null, direction: SortDirection): KeysetWhere {
+export function keysetWhere<K extends Tiebreaker = 'id'>(
+  cursor: Cursor | null,
+  direction: SortDirection,
+  tiebreaker: K = 'id' as K,
+): KeysetWhere<NoInfer<K>> {
   if (!cursor) return {};
-  return {
-    OR: [
-      { createdAt: bound(direction, cursor.createdAt) },
-      { createdAt: cursor.createdAt, id: bound(direction, cursor.id) },
-    ],
-  };
+  // A computed key widens to `string`, so the tie-break clause needs its type restated.
+  const tie = { createdAt: cursor.createdAt, [tiebreaker]: bound(direction, cursor.id) } as {
+    createdAt: Date;
+  } & Record<K, Bound<string>>;
+  return { OR: [{ createdAt: bound(direction, cursor.createdAt) }, tie] };
 }
 
-export function keysetOrderBy(
+export function keysetOrderBy<K extends Tiebreaker = 'id'>(
   direction: SortDirection,
-): [{ createdAt: SortDirection }, { id: SortDirection }] {
-  return [{ createdAt: direction }, { id: direction }];
+  tiebreaker: K = 'id' as K,
+): [{ createdAt: SortDirection }, Record<NoInfer<K>, SortDirection>] {
+  return [{ createdAt: direction }, { [tiebreaker]: direction } as Record<K, SortDirection>];
 }
 
 /**

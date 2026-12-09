@@ -13,6 +13,15 @@ export function canView(_viewerId: string, user: VisibilitySubject): boolean {
   return user.deactivatedAt === null;
 }
 
+/**
+ * A Prisma filter matching the users whose profile header `viewerId` can see. This is wider than
+ * `visibleUserWhere`: a private account's header stays visible to non-followers (spec 5.1), while
+ * deactivated accounts (and, from step 6, blocked pairs) are hidden entirely.
+ */
+export function visibleProfileWhere(_viewerId: string): Prisma.UserWhereInput {
+  return { deactivatedAt: null };
+}
+
 /** A Prisma filter matching the users whose content `viewerId` can see. */
 export function visibleUserWhere(_viewerId: string): Prisma.UserWhereInput {
   return { deactivatedAt: null };

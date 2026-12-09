@@ -67,6 +67,18 @@ describe('keysetWhere / keysetOrderBy', () => {
   test('orders by createdAt with id as the tie-break', () => {
     expect(keysetOrderBy('desc')).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
   });
+
+  test('breaks ties on another column for tables without an id', () => {
+    const cursor = { createdAt: CREATED_AT, id: ID_A };
+
+    expect(keysetWhere(cursor, 'desc', 'followerId')).toEqual({
+      OR: [{ createdAt: { lt: CREATED_AT } }, { createdAt: CREATED_AT, followerId: { lt: ID_A } }],
+    });
+    expect(keysetOrderBy('asc', 'followingId')).toEqual([
+      { createdAt: 'asc' },
+      { followingId: 'asc' },
+    ]);
+  });
 });
 
 describe('toPage', () => {

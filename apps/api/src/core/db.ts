@@ -25,3 +25,13 @@ export function isRecordNotFound(error: unknown): boolean {
     error instanceof Prisma.PrismaClientKnownRequestError && error.code === RECORD_NOT_FOUND_CODE
   );
 }
+
+const LIKE_SPECIAL_CHARACTERS = /[\\%_]/g;
+
+/**
+ * Escapes `\`, `%` and `_` so user input in Prisma's `startsWith` / `contains` / `endsWith` matches
+ * literally: Prisma passes the value into a LIKE pattern as is, and `_` is common in usernames.
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(LIKE_SPECIAL_CHARACTERS, String.raw`\$&`);
+}

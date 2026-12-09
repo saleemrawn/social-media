@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { TEST_UPLOAD_DIR } from './test/paths.js';
 
 export default defineConfig({
   resolve: {
@@ -9,7 +10,7 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-    env: { NODE_ENV: 'test' },
+    env: { NODE_ENV: 'test', UPLOAD_DIR: TEST_UPLOAD_DIR },
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['./test/setup.ts'],
     // Every test file shares one database that is truncated between tests.
