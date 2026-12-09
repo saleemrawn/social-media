@@ -62,3 +62,10 @@ export function validateBio(value: string): string | null {
   }
   return null;
 }
+
+/** GET /users/search returns at most this many users (spec section 7). */
+export const USER_SEARCH_MAX_RESULTS = 20;
+export const USER_SEARCH_QUERY_MAX_LENGTH = 50;
+
+/** Largest avatar upload accepted, before processing (spec section 9). */
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;

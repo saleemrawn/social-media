@@ -72,3 +72,14 @@ export interface ThreadResponse {
   post: PostDTO;
   ancestors: ThreadPost[];
 }
+
+/** GET /users/:username/replies: one of the user's replies with the post it answers. */
+export interface UserReply {
+  post: PostDTO;
+  parent: ThreadPost;
+}
+
+/** GET /users/search: prefix matches, at most `USER_SEARCH_MAX_RESULTS`. */
+export interface UserSearchResponse {
+  items: UserSummary[];
+}
