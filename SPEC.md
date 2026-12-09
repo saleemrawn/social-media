@@ -698,64 +698,106 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
 Build the API to completion first (Phase A), then build the web app against the finished API (Phase B).
 
+Each step covers one feature: roughly one feature folder or one `core/` module, with its tests. A step is one reviewable change: the `packages/shared` constants and types it needs, the implementation, and any spec refinements. Steps are numbered by phase (A1, B1…) so references stay stable.
+
 ### Phase A: API (`apps/api` + `packages/shared`)
 
-1. **Scaffold:**
-   - root npm workspaces;
-   - ESLint + Prettier, using the root config (the React plugins are added in Phase B);
-   - `packages/shared`: constants, types and validators;
-   - the `apps/api` skeleton: `app.ts`, `server.ts`, and in `core/` the config, db, errors, `validate` and `errorHandler`;
-   - the full Prisma schema (including `emailVerifiedAt` and `pendingEmail`), migrations and the Faker seed script (see section 4);
-   - test setup in `apps/api/test/`: DB reset, factories and auth helpers.
-2. **Auth:** register, login, refresh rotation with reuse detection, logout, and `requireAuth`. The verification gate isn't applied until step 8.
-3. **Posts + feed:**
-   - create, reply, edit and delete (tombstones);
-   - threads and replies;
-   - the home feed;
-   - `core/pagination`;
-   - a first version of `core/visibility` that covers deactivated users only.
-4. **Users + follows:** profiles, user search, public follows, follower/following lists, the Posts and Replies profile tabs, and avatars (multer + sharp, static `/uploads`). Following a private account already stores a `FollowRequest`; accepting and rejecting requests come in step 6, and the Likes tab in step 5.
-5. **Likes + notifications (REST).**
-6. **Private accounts + follow requests, blocking.** This step completes `core/visibility` (all of 5.1).
-7. **socket.io:**
-   - handshake auth and user rooms;
-   - `notification:new` and `notification:unread_count`;
-   - `feed:new_post` and `post:like_count`;
-   - post subscriptions with visibility checks;
-   - socket integration tests.
+- **A1. Scaffold:**
+  - root npm workspaces;
+  - ESLint + Prettier, using the root config (the React plugins are added in B1);
+  - `packages/shared`: constants, types and validators;
+  - the `apps/api` skeleton: `app.ts`, `server.ts`, and in `core/` the config, db, errors, `validate` and `errorHandler`;
+  - the full Prisma schema (including `emailVerifiedAt` and `pendingEmail`), migrations and the Faker seed script (see section 4);
+  - test setup in `apps/api/test/`: DB reset, factories and auth helpers.
+- **A2. Auth:** register, login, refresh rotation with reuse detection, logout, and `requireAuth`. The verification gate isn't applied until A15.
+- **A3. Posts + feed:**
+  - create, reply, edit and delete (tombstones);
+  - threads and replies;
+  - the home feed;
+  - `core/pagination`;
+  - a first version of `core/visibility` that covers deactivated users only.
+- **A4. Users + follows:** profiles, user search, public follows, follower/following lists, the Posts and Replies profile tabs, and avatars (multer + sharp, static `/uploads`). Following a private account already stores a `FollowRequest`; accepting and rejecting requests come in A8, and the Likes tab in A6.
+- **A5. Notifications (REST):**
+  - `features/notifications`: the list, the unread count and mark-read;
+  - create and remove functions exported from its `index.ts` for other features to call;
+  - `FOLLOW` and `FOLLOW_REQUEST` from follows, removed on unfollow or a cancelled request;
+  - `REPLY` from posts, removed when the reply is deleted;
+  - no notifications for self-actions. The blocked-pair rule comes in A9.
+- **A6. Likes:**
+  - `features/likes`: like and unlike (both idempotent);
+  - `likeCount` and `likedByMe` in PostDTO;
+  - likes are removed when a post is deleted;
+  - the `LIKE` notification;
+  - the profile Likes tab.
+- **A7. Profile settings:** `GET /me` and `PATCH /me` (display name, bio, the private toggle).
+- **A8. Private accounts + follow requests:**
+  - visibility rule 3 (5.1): private content needs a follow;
+  - hidden posts, replies, likes and follow lists on a private profile seen by a non-follower;
+  - `GET /me/follow-requests`, accept (with `FOLLOW_ACCEPTED`) and reject;
+  - pending requests are auto-accepted when an account goes public.
+- **A9. Blocking:**
+  - `features/blocks`: block, unblock and `GET /me/blocks`;
+  - blocking removes follows and pending requests in both directions;
+  - visibility rule 2 (5.1). This step completes `core/visibility`;
+  - `relationship.blocking` on the Profile;
+  - no notifications between blocked users, and the rest of 5.5 (search, like counts).
+- **A10. Realtime: connection + notifications:**
+  - `core/realtime`: handshake auth and user rooms;
+  - `notification:new` and `notification:unread_count`;
+  - socket integration tests.
+- **A11. Realtime: feed + posts:**
+  - `feed:new_post`;
+  - `post:subscribe` and `post:unsubscribe` with visibility checks;
+  - `post:like_count`;
+  - socket integration tests.
 
-   Realtime comes after privacy and blocking, so the subscription visibility checks are written once, against the final rules.
+  Realtime comes after privacy and blocking, so the subscription visibility checks are written once, against the final rules.
 
-8. **Settings + account lifecycle:**
-   - the `/me` endpoints;
-   - username, email and password changes;
-   - deactivate and reactivate;
-   - email sending (`core/mail` + Mailpit) and password reset;
-   - email verification (5.10), with the `requireVerified` gate and pending email changes.
-9. **Hardening:** rate limiting, helmet, and a security review.
+- **A12. Username + password change:** `PATCH /me/username`, and `PATCH /me/password`, which revokes every other refresh token.
+- **A13. Deactivate + reactivate:** `POST /me/deactivate`, the `403 ACCOUNT_DEACTIVATED` login response, and `POST /auth/reactivate` (5.8).
+- **A14. Mail + password reset:**
+  - `core/mail` (nodemailer + Mailpit) and the capturing transport for tests;
+  - forgot-password and reset-password (5.9);
+  - password changes (A12) and reactivation (A13) now also delete outstanding reset tokens.
+
+  Reset comes after A13 because a reset also reactivates a deactivated account.
+
+- **A15. Email verification (5.10):**
+  - a verification email on register;
+  - verify and resend;
+  - the `requireVerified` gate on the gated routes;
+  - `PATCH /me/email` with pending addresses, and cancelling a pending change.
+- **A16. Rate limiting:** every limit in section 10.
+- **A17. Hardening:** helmet and a security review.
 
 **Milestone:** the API is feature-complete and all the API and socket tests in section 14 pass.
 
 ### Phase B: Web (`apps/web`)
 
-10. **Scaffold:**
-    - Vite + React + Tailwind, with the Vite proxy;
-    - the React plugins in the ESLint config;
-    - router and providers;
-    - `AppLayout` (sidebar / bottom tabs);
-    - the basic `shared/ui` components (Icon, Button, Avatar, Spinner, Modal, Tabs);
-    - the `notify` toast wrapper.
-11. **Auth:**
-    - `shared/api/client` (refresh-and-retry) and `AuthContext`;
-    - the login, register, reactivate, forgot-password, reset-password and verify-email pages;
-    - `VerifyEmailBanner`.
-12. **Posts + feed:** `usePaginatedList` / `useInfiniteScroll`, `HomePage`, `Composer`, `PostCard`, and the thread view.
-13. **Profiles + follows + search:** `ProfilePage` with tabs, the private-view state, follow lists, `FollowButton`, and the search page.
-14. **Likes + notifications:** optimistic like/follow with rollback, the notifications page with its follow-requests section, and the unread badge.
-15. **Realtime:** `SocketContext`, `useSocketEvent`, `usePostSubscription`, the new-posts banner, and live like counts and notifications.
-16. **Settings:**
-    - Profile;
-    - Account: username, email (including a pending change) and password;
-    - Privacy & Safety: the private toggle and blocked users;
-    - Deactivate.
-17. **E2E:** the Playwright suite (section 14, flows 1–8).
+Each Playwright flow (section 14) is written in the step that makes it possible, as noted below, rather than all at the end.
+
+- **B1. Scaffold:**
+  - Vite + React + Tailwind, with the Vite proxy;
+  - the React plugins in the ESLint config;
+  - router and providers;
+  - `AppLayout` (sidebar / bottom tabs);
+  - the basic `shared/ui` components (Icon, Button, Avatar, Spinner, Modal, Tabs);
+  - the `notify` toast wrapper;
+  - the Playwright config, against the dev servers and a seeded test DB.
+- **B2. Session:** `shared/api/client` (refresh-and-retry), `AuthContext`, and the login and register pages, with logout.
+- **B3. Account recovery:** the reactivate, forgot-password and reset-password pages. E2E flows 6 and 7.
+- **B4. Email verification:** the verify-email page and `VerifyEmailBanner`.
+- **B5. Feed + composer:** `usePaginatedList` / `useInfiniteScroll`, `HomePage`, `Composer` (disabled while unverified) and `PostCard`. E2E flow 1.
+- **B6. Thread view:** `ThreadPage`, with replies, tombstones and "unavailable" placeholders.
+- **B7. Profiles + follows:** `ProfilePage` with tabs, the private-view state, follow lists, `FollowButton`, and the block / unblock action. E2E flow 5.
+- **B8. Search:** the search page.
+- **B9. Likes:** optimistic like with rollback.
+- **B10. Notifications:** the notifications page with its follow-requests section, and the unread badge.
+- **B11. Realtime: notifications:** `SocketContext`, `useSocketEvent`, and live notifications and unread badge.
+- **B12. Realtime: feed + posts:** `usePostSubscription`, the new-posts banner, and live like counts. E2E flows 2 and 3.
+- **B13. Settings: Profile.**
+- **B14. Settings: Account:** username, email (including a pending change) and password. E2E flow 8.
+- **B15. Settings: Privacy & Safety:** the private toggle and blocked users. E2E flow 4.
+- **B16. Settings: Deactivate.**
+
+**Milestone:** the web tests and the whole Playwright suite (section 14, flows 1–8) pass.
