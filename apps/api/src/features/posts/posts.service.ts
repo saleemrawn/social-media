@@ -2,7 +2,11 @@ import type { CreatePostRequest, PostDTO, UpdatePostRequest } from '@odin/shared
 import { isRecordNotFound, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { postSelect, toPostDTO } from '../../core/postDto.js';
-import { createNotification, removeNotifications } from '../notifications/index.js';
+import {
+  createNotification,
+  publishNotifications,
+  removeNotifications,
+} from '../notifications/index.js';
 import { livePostWhere, postNotFound } from './posts.queries.js';
 
 interface ReplyTarget {
@@ -45,8 +49,8 @@ function ownLivePostWhere(viewerId: string, postId: string) {
 /** A reply notifies the parent's author (spec 5.7), in the same transaction as the post. */
 export async function createPost(viewerId: string, input: CreatePostRequest): Promise<PostDTO> {
   const target = input.parentId ? await replyTargetFor(viewerId, input.parentId) : null;
-  const row = await prisma.$transaction(async (tx) => {
-    const post = await tx.post.create({
+  const { post, notification } = await prisma.$transaction(async (tx) => {
+    const created = await tx.post.create({
       data: {
         authorId: viewerId,
         content: input.content,
@@ -55,17 +59,18 @@ export async function createPost(viewerId: string, input: CreatePostRequest): Pr
       },
       select: postSelect(viewerId),
     });
-    if (target) {
-      await createNotification(tx, {
-        type: 'REPLY',
-        actorId: viewerId,
-        recipientId: target.parentAuthorId,
-        postId: post.id,
-      });
-    }
-    return post;
+    const reply = target
+      ? await createNotification(tx, {
+          type: 'REPLY',
+          actorId: viewerId,
+          recipientId: target.parentAuthorId,
+          postId: created.id,
+        })
+      : null;
+    return { post: created, notification: reply };
   });
-  return toPostDTO(row);
+  await publishNotifications([notification]);
+  return toPostDTO(post);
 }
 
 /** Replaces the content and sets `editedAt`; no history is kept (spec 5.2). */

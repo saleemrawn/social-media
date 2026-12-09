@@ -3,9 +3,9 @@ import passport from 'passport';
 import { ExtractJwt, Strategy as JwtStrategy, type VerifiedCallback } from 'passport-jwt';
 import { ACCESS_TOKEN_ALGORITHM, userIdFromPayload } from './accessToken.js';
 import { config } from './config.js';
-import { prisma } from './db.js';
 import { AppError } from './errors.js';
-import { CURRENT_USER_SELECT, type CurrentUserSource } from './userDto.js';
+import type { CurrentUserSource } from './userDto.js';
+import { findActiveUser } from './userLookup.js';
 
 /** The signed-in user Passport puts on `req.user`: enough to build a `CurrentUser`. */
 export type AuthUser = CurrentUserSource;
@@ -20,14 +20,6 @@ declare global {
 }
 
 export const JWT_STRATEGY = 'jwt';
-
-async function findActiveUser(userId: string | null): Promise<AuthUser | null> {
-  if (!userId) return null;
-  return prisma.user.findFirst({
-    where: { id: userId, deactivatedAt: null },
-    select: CURRENT_USER_SELECT,
-  });
-}
 
 // Bearer access tokens (spec section 6). Deactivated or deleted users fail, which gives 401.
 passport.use(

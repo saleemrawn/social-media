@@ -1,7 +1,11 @@
 import type { LikeResponse } from '@odin/shared';
 import { prisma } from '../../core/db.js';
 import { likeStateSelect, toLikeResponse } from '../../core/postDto.js';
-import { createNotification, removeNotifications } from '../notifications/index.js';
+import {
+  createNotification,
+  publishNotifications,
+  removeNotifications,
+} from '../notifications/index.js';
 import { livePostWhere, postNotFound } from '../posts/index.js';
 
 /** A post can be liked or unliked while it is live and its author is visible (spec 5.6), or 404. */
@@ -26,20 +30,20 @@ async function likeState(viewerId: string, postId: string): Promise<LikeResponse
 /** POST /posts/:id/like: idempotent. Only a new like notifies the author (spec 5.6, 5.7). */
 export async function likePost(viewerId: string, postId: string): Promise<LikeResponse> {
   const { authorId } = await findLikeablePost(viewerId, postId);
-  await prisma.$transaction(async (tx) => {
+  const notification = await prisma.$transaction(async (tx) => {
     const { count } = await tx.like.createMany({
       data: [{ userId: viewerId, postId }],
       skipDuplicates: true,
     });
-    if (count > 0) {
-      await createNotification(tx, {
-        type: 'LIKE',
-        actorId: viewerId,
-        recipientId: authorId,
-        postId,
-      });
-    }
+    if (count === 0) return null;
+    return createNotification(tx, {
+      type: 'LIKE',
+      actorId: viewerId,
+      recipientId: authorId,
+      postId,
+    });
   });
+  await publishNotifications([notification]);
   return likeState(viewerId, postId);
 }
 

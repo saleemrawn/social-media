@@ -19,18 +19,28 @@ export interface NotificationMatch {
   postId?: string;
 }
 
+/** A notification that was just stored: what `publishNotifications` needs to push it. */
+export interface CreatedNotification {
+  id: string;
+  recipientId: string;
+}
+
 /**
- * Records a notification. Self-actions and blocked pairs never notify (spec 5.7). Callers pass
- * their transaction so the notification commits with the action that caused it.
+ * Records a notification. Self-actions and blocked pairs never notify (spec 5.7), and give null.
+ * Callers pass their transaction so the notification commits with the action that caused it, then
+ * hand the result to `publishNotifications` once that transaction has committed (spec section 8).
  */
-export async function createNotification(db: Db, event: NotificationEvent): Promise<void> {
+export async function createNotification(
+  db: Db,
+  event: NotificationEvent,
+): Promise<CreatedNotification | null> {
   const { actorId, recipientId } = event;
-  if (actorId === recipientId) return;
+  if (actorId === recipientId) return null;
   // Visibility already stops every action between a blocked pair; this covers a block that
   // lands while the action is in flight.
   const blocks = await db.block.count({ where: blockBetweenWhere(actorId, recipientId) });
-  if (blocks > 0) return;
-  await db.notification.create({ data: { ...event } });
+  if (blocks > 0) return null;
+  return db.notification.create({ data: { ...event }, select: { id: true, recipientId: true } });
 }
 
 function matchWhere(match: NotificationMatch): Prisma.NotificationWhereInput {

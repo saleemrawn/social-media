@@ -3,7 +3,11 @@ import { prisma, type Db } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { findProfileUser } from '../../core/userLookup.js';
 import { isBlockedByViewer } from '../../core/visibility.js';
-import { createNotification, removeNotifications } from '../notifications/index.js';
+import {
+  createNotification,
+  publishNotifications,
+  removeNotifications,
+} from '../notifications/index.js';
 
 /**
  * POST /users/:username/follow (spec 5.4): a public account is followed at once, a private one
@@ -27,23 +31,25 @@ export async function followUser(viewerId: string, username: string): Promise<Fo
 
   const event = { actorId: viewerId, recipientId: target.id };
   if (target.isPrivate) {
-    await prisma.$transaction(async (tx) => {
+    const notification = await prisma.$transaction(async (tx) => {
       const { count } = await tx.followRequest.createMany({
         data: [request],
         skipDuplicates: true,
       });
       // Only a new request notifies, so repeating the call never duplicates the notification.
-      if (count > 0) await createNotification(tx, { type: 'FOLLOW_REQUEST', ...event });
+      return count > 0 ? createNotification(tx, { type: 'FOLLOW_REQUEST', ...event }) : null;
     });
+    await publishNotifications([notification]);
     return { state: 'requested' };
   }
-  await prisma.$transaction(async (tx) => {
+  const notification = await prisma.$transaction(async (tx) => {
     const { count } = await tx.follow.createMany({ data: [pair], skipDuplicates: true });
-    if (count > 0) await createNotification(tx, { type: 'FOLLOW', ...event });
     // A request left over from when the account was private is settled by the follow itself.
     await tx.followRequest.deleteMany({ where: request });
     await removeNotifications(tx, { types: ['FOLLOW_REQUEST'], ...event });
+    return count > 0 ? createNotification(tx, { type: 'FOLLOW', ...event }) : null;
   });
+  await publishNotifications([notification]);
   return { state: 'following' };
 }
 

@@ -3,6 +3,7 @@ import { param } from 'express-validator';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from './db.js';
 import { AppError } from './errors.js';
+import { CURRENT_USER_SELECT, type CurrentUserSource } from './userDto.js';
 import {
   canView,
   isBlockedByViewer,
@@ -61,4 +62,16 @@ export async function findContentUser(viewerId: string, username: string): Promi
   if (isBlockedByViewer(user)) throw new AppError('FORBIDDEN', 'You have blocked this account');
   if (!canView(viewerId, user)) throw new AppError('FORBIDDEN', 'This account is private');
   return user;
+}
+
+/**
+ * The signed-in user an access token names, unless deactivated or deleted (spec section 6). Both
+ * `requireAuth` and the socket handshake use it, so they reject the same users.
+ */
+export async function findActiveUser(userId: string | null): Promise<CurrentUserSource | null> {
+  if (!userId) return null;
+  return prisma.user.findFirst({
+    where: { id: userId, deactivatedAt: null },
+    select: CURRENT_USER_SELECT,
+  });
 }
