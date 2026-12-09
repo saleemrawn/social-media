@@ -496,16 +496,18 @@ Static files: `GET /uploads/avatars/:file`.
 
 - **Connection:** the server shares the HTTP server with Express. The handshake carries `auth: { token: accessToken }`, which is verified on connect. Each socket joins room `user:{id}`.
   - On access-token refresh, the client reconnects with the new token.
-  - An expired token makes the connection fail with `UNAUTHORIZED`. The client then refreshes and retries.
+  - A missing, invalid or expired token, or a deactivated user, makes the connection fail: the client's `connect_error` has `message: "UNAUTHORIZED"` and `data: { code: "UNAUTHORIZED", message }`. The client then refreshes and retries. A server fault during the handshake fails the same way with `INTERNAL_ERROR`.
+  - Unverified users can connect (5.10).
 - **Server → client events:**
-  - `notification:new` `{ notification }` goes to `user:{recipientId}` when a notification is created.
+  - `notification:new` `{ notification }` goes to `user:{recipientId}` when a notification is created. `notification` is the NotificationDTO as the recipient's list shows it (`post.likedByMe` is the recipient's). A notification the list would hide (5.7) is not sent.
   - `notification:unread_count` `{ count }` goes to `user:{id}` after a new notification or a mark-read.
+  - Nothing is sent when a notification is removed (an undone action) or retyped (an accepted request's `FOLLOW_REQUEST` becoming a `FOLLOW`). The client picks up the change on its next fetch.
   - `feed:new_post` `{ postId, authorId }` goes to `user:{followerId}` for each follower when a top-level post is created. The client increments the "N new posts" banner, and clicking it refetches the feed from the top.
   - `post:like_count` `{ postId, likeCount }` goes to room `post:{id}` after a like or unlike.
 - **Client → server events:** `post:subscribe` `{ postIds: string[] }` and `post:unsubscribe` `{ postIds }`.
   - The client subscribes to the posts currently rendered (max 100 per socket).
   - The server joins only the rooms for posts that are visible to that user.
-- Emits happen in the service layer after the DB transaction commits.
+- Emits happen in the service layer after the DB transaction commits. A failed emit is logged and never fails the request, since the action has already committed.
 - Single process: no Redis adapter in v1.
 
 ## 9. Avatars

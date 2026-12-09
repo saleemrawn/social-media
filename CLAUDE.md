@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
 
-Current state: Phase A (API) is in progress. Build steps A1–A9 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking) and A10 (realtime: connection + notifications) is next, so `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts)).
+Current state: Phase A (API) is in progress. Build steps A1–A10 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking, realtime connection + notifications) and A11 (realtime: feed + posts) is next, so `core/mail`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts)).
 
 ## Commands
 
@@ -72,6 +72,7 @@ Each feature folder (`features/<name>/`) follows the same split:
 - `visibility.ts`: **the single definition of who can see whose content** (spec 5.1). Every service filters with `visibleUserWhere(viewerId)` or checks `canView`; never re-implement the rules inline. `visibleProfileWhere` is the wider rule for search, user lists and counts (followers, follow requests, `likeCount`, notification actors), which stay visible for private accounts. Both hide a blocked pair in either direction. `profilePageWhere` is the by-username lookup (profile page, block/unblock): it hides a user who blocks the viewer but keeps one the viewer blocks, so the page can offer to unblock. Selects that feed `canView` use `visibilitySelect(viewerId)`.
 - `userLookup.ts`: `usernameParam` and `findProfileUser` / `findContentUser` (404 for unknown or deactivated, 403 for a private account the viewer doesn't follow). It's in core so that `users`, `follows` and `likes` can all use it without a feature cycle (`users` → `follows` for auto-accepting requests on going public).
 - `userDto.ts` / `postDto.ts`: `USER_SUMMARY_SELECT` / `postSelect(viewerId)` and their DTO mappers. The PostDTO mapping lives in core, not in `posts`, because features that `posts` calls (`notifications`) also return PostDTOs; keeping it in `posts` would create a feature cycle.
+- `realtime/`: the socket.io server (`attachRealtime` in `server.ts`, `closeRealtime` on shutdown), the handshake auth (same token rules and `findActiveUser` lookup as `requireAuth`), `user:{id}` rooms, and `emitToUser` / `isUserConnected`. Emits are no-ops when nothing is attached, so REST-only tests need no socket server.
 - `pagination.ts`: opaque `(createdAt, id)` keyset cursors (`keysetWhere`, `keysetOrderBy`, `toPage`, `paginationValidators`). Every list endpoint returns `{ items, nextCursor }`. Tables without an `id` (e.g. `Follow`) pass another tiebreaker column.
 - `db.ts` also has `escapeLikePattern`: Prisma's `startsWith`/`contains` don't escape `%` and `_`, so escape user input first.
 
@@ -85,7 +86,7 @@ Each feature folder (`features/<name>/`) follows the same split:
 
 `likes` is mounted on both `/posts` (like/unlike, ahead of `postsRouter`, whose `router.use(requireAuth)` would otherwise run first) and `/users` (the Likes tab).
 
-`notifications` exports `createNotification(db, event)` (a no-op for self-actions) and `removeNotifications(db, match)` from its `index.ts`. Callers pass their `$transaction` client so the notification commits with its source action, and only create one when the action actually inserted a row, so idempotent repeats never duplicate it.
+`notifications` exports `createNotification(db, event)` (returns null for self-actions and blocked pairs) and `removeNotifications(db, match)` from its `index.ts`. Callers pass their `$transaction` client so the notification commits with its source action, and only create one when the action actually inserted a row, so idempotent repeats never duplicate it. Callers return what `createNotification` gave out of the transaction and pass it to `publishNotifications` **after** commit, which pushes `notification:new` and `notification:unread_count` (logging, never throwing, on failure).
 
 Posts use soft delete. A deleted post with replies is a tombstone (`deleted: true`, empty content) and appears only in thread views. Invisible posts inside a thread become "unavailable" placeholders. The queries for this are in `posts.queries.ts` and `posts.thread.ts`.
 
@@ -93,7 +94,7 @@ Posts use soft delete. A deleted post with replies is a tombstone (`deleted: tru
 
 - API tests hit a real Postgres test DB. `test/global-setup.ts` runs `prisma migrate deploy` against `DATABASE_URL_TEST` once per run; `test/setup.ts` truncates every table before **each** test. `fileParallelism: false` is required because all files share one DB.
 - Tests point `UPLOAD_DIR` at a temp folder (`test/paths.ts`), which `global-setup.ts` empties once per run.
-- Helpers live in `apps/api/test/`: `factories.ts` (Faker defaults, low bcrypt cost, password `TEST_PASSWORD`) and `auth.ts` (`authHeader(user)` for a Bearer header). Tests override the fields they assert on, and each test file seeds Faker.
+- Helpers live in `apps/api/test/`: `factories.ts` (Faker defaults, low bcrypt cost, password `TEST_PASSWORD`), `auth.ts` (`authHeader(user)` for a Bearer header) and `socket.ts` (`startTestServer`, `connectAs`, `nextEvent`, `collectEvents`; pass `testServer.server` to supertest so REST calls share the socket.io server). To assert an event was _not_ sent, trigger a later event that must arrive and check what was collected before it, rather than sleeping. Tests override the fields they assert on, and each test file seeds Faker.
 - Unit tests (`*.test.ts`) sit next to the module they cover in `core/` and `packages/shared`.
 
 ## Git
