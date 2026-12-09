@@ -1,8 +1,8 @@
 import type { Paginated, UserSummary } from '@odin/shared';
 import { prisma } from '../../core/db.js';
-import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
+import { keysetOrderBy, keysetWhere, type PageQuery } from '../../core/pagination.js';
+import { USER_SUMMARY_SELECT, toUserPage } from '../../core/userDto.js';
 import { findContentUser } from '../../core/userLookup.js';
-import { USER_SUMMARY_SELECT, toUserSummary, type UserSummarySource } from '../../core/userDto.js';
 import { visibleProfileWhere } from '../../core/visibility.js';
 
 /**
@@ -10,16 +10,6 @@ import { visibleProfileWhere } from '../../core/visibility.js';
  * can see, private accounts included (spec section 7). `Follow` has no id, so ties on `createdAt`
  * break on the listed user's id, which is unique within one list.
  */
-
-interface FollowEntry {
-  createdAt: Date;
-  user: UserSummarySource;
-}
-
-export function toUserPage(entries: readonly FollowEntry[], limit: number): Paginated<UserSummary> {
-  const rows = entries.map(({ createdAt, user }) => ({ createdAt, id: user.id, user }));
-  return toPage(rows, limit, (row) => toUserSummary(row.user));
-}
 
 export async function listFollowers(
   viewerId: string,

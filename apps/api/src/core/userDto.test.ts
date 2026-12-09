@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { toCurrentUser, toUserSummary } from './userDto.js';
+import { decodeCursor } from './pagination.js';
+import { toCurrentUser, toUserPage, toUserSummary } from './userDto.js';
 
 const baseUser = {
   id: 'f2b0c3a4-1111-4222-8333-944455556666',
@@ -52,5 +53,28 @@ describe('toCurrentUser', () => {
 
   test('reports an unverified email', () => {
     expect(toCurrentUser(baseUser)).toMatchObject({ emailVerified: false, pendingEmail: null });
+  });
+});
+
+describe('toUserPage', () => {
+  const createdAt = new Date('2026-01-02T03:04:05.000Z');
+  const entries = [
+    { createdAt, user: baseUser },
+    { createdAt, user: { ...baseUser, id: 'f2b0c3a4-1111-4222-8333-944455557777' } },
+  ];
+
+  test('maps each entry to a UserSummary with no cursor on the last page', () => {
+    const page = toUserPage(entries, 2);
+
+    expect(page.items.map((item) => item.id)).toEqual(entries.map((entry) => entry.user.id));
+    expect(page.items[0]).not.toHaveProperty('email');
+    expect(page.nextCursor).toBeNull();
+  });
+
+  test('points the cursor at the last listed user when another page exists', () => {
+    const page = toUserPage(entries, 1);
+
+    expect(page.items).toHaveLength(1);
+    expect(decodeCursor(page.nextCursor ?? '')).toEqual({ createdAt, id: baseUser.id });
   });
 });

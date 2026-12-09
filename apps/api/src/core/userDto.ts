@@ -1,5 +1,6 @@
-import type { CurrentUser, UserSummary } from '@odin/shared';
+import type { CurrentUser, Paginated, UserSummary } from '@odin/shared';
 import type { Prisma, User } from '../generated/prisma/client.js';
+import { toPage } from './pagination.js';
 
 /** Avatars are stored relative to UPLOAD_DIR (e.g. `avatars/{file}.webp`) and served under it. */
 const UPLOADS_URL_PREFIX = '/uploads/';
@@ -45,4 +46,23 @@ export function toCurrentUser(user: CurrentUserSource): CurrentUser {
     emailVerified: user.emailVerifiedAt !== null,
     pendingEmail: user.pendingEmail,
   };
+}
+
+/** A listed user and the time that orders the list (a follow, a request, a block…). */
+export interface UserListEntry {
+  createdAt: Date;
+  user: UserSummarySource;
+}
+
+/**
+ * A page of a user list built from rows fetched with `take: limit + 1`. These lists come from
+ * tables without an id, so ties on `createdAt` break on the listed user's id, which is unique
+ * within one list: callers pass that column as the keyset tiebreaker.
+ */
+export function toUserPage(
+  entries: readonly UserListEntry[],
+  limit: number,
+): Paginated<UserSummary> {
+  const rows = entries.map(({ createdAt, user }) => ({ createdAt, id: user.id, user }));
+  return toPage(rows, limit, (row) => toUserSummary(row.user));
 }

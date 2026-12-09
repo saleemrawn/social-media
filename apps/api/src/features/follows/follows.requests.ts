@@ -2,7 +2,7 @@ import type { Paginated, UserSummary } from '@odin/shared';
 import { prisma, type Db } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import { keysetOrderBy, keysetWhere, type PageQuery } from '../../core/pagination.js';
-import { USER_SUMMARY_SELECT } from '../../core/userDto.js';
+import { USER_SUMMARY_SELECT, toUserPage } from '../../core/userDto.js';
 import { visibleProfileWhere } from '../../core/visibility.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
@@ -10,7 +10,6 @@ import {
   removeNotifications,
   retypeNotifications,
 } from '../notifications/index.js';
-import { toUserPage } from './follows.lists.js';
 
 /**
  * Incoming follow requests (spec 5.4): the target lists, accepts or rejects them, and going public
