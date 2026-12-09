@@ -410,6 +410,11 @@ Base path is `/api`. JSON in and out.
 
 **Profile**: `UserSummary + { bio, createdAt, followerCount, followingCount, postCount, relationship: { following, followedBy, requested, blocking } }`.
 
+- `followerCount` and `followingCount` count users the viewer can see. `postCount` counts the user's live posts, replies included.
+- `relationship` is from the viewer's side: `following` (the viewer follows them), `followedBy` (they follow the viewer), `requested` (the viewer has a pending request to them), `blocking` (the viewer blocks them).
+
+**UserReply**: `{ post: PostDTO, parent: ThreadPost }`, one of the user's replies with the post it answers. A deleted parent is a tombstone and a hidden one an UnavailablePost, as in a thread.
+
 **CurrentUser** (the `user` returned by register, login, reactivate and refresh, and by `GET /me`): `UserSummary + { email, emailVerified: boolean, pendingEmail: string | null }`.
 
 Routes marked _(verified only)_ also run `requireVerified` (5.10).
@@ -428,8 +433,8 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | **Me / settings**                         |                                                                                                                                                          |
 | GET `/me`                                 | CurrentUser + settings                                                                                                                                   |
 | PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }`                                                                                                                     |
-| PUT `/me/avatar`                          | multipart `avatar`                                                                                                                                       |
-| DELETE `/me/avatar`                       | remove avatar                                                                                                                                            |
+| PUT `/me/avatar`                          | multipart `avatar` → CurrentUser; `400 VALIDATION_ERROR` for a missing file, a bad type, a file over 2 MB or an unreadable image (see section 9)         |
+| DELETE `/me/avatar`                       | remove avatar → `204`                                                                                                                                    |
 | PATCH `/me/username`                      | `{ username, currentPassword }`                                                                                                                          |
 | PATCH `/me/email`                         | `{ email, currentPassword }` → `{ email, pendingEmail, emailVerified }`; a verified account gets a pending address (see 5.10)                            |
 | POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                |
@@ -441,14 +446,14 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | DELETE `/me/follow-requests/:userId`      | reject                                                                                                                                                   |
 | GET `/me/blocks`                          | blocked users (paginated)                                                                                                                                |
 | **Users**                                 |                                                                                                                                                          |
-| GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20                                                                                      |
+| GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20, ordered by username → `{ items: UserSummary[] }`; `q` is 1–50 characters            |
 | GET `/users/:username`                    | Profile                                                                                                                                                  |
-| GET `/users/:username/posts`              | top-level posts                                                                                                                                          |
-| GET `/users/:username/replies`            | the user's replies (with parent context)                                                                                                                 |
+| GET `/users/:username/posts`              | live top-level posts, newest first                                                                                                                       |
+| GET `/users/:username/replies`            | live replies, newest first, as `UserReply` (with parent context)                                                                                         |
 | GET `/users/:username/likes`              | posts the user liked, newest like first                                                                                                                  |
-| GET `/users/:username/followers`          | UserSummary list                                                                                                                                         |
-| GET `/users/:username/following`          | UserSummary list                                                                                                                                         |
-| POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }` _(verified only)_                                                                            |
+| GET `/users/:username/followers`          | UserSummary list, newest follow first                                                                                                                    |
+| GET `/users/:username/following`          | UserSummary list, newest follow first                                                                                                                    |
+| POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }`, idempotent; `403` for yourself _(verified only)_                                            |
 | DELETE `/users/:username/follow`          | unfollow or cancel request                                                                                                                               |
 | POST `/users/:username/block`             | block                                                                                                                                                    |
 | DELETE `/users/:username/block`           | unblock                                                                                                                                                  |
@@ -709,7 +714,7 @@ Build the API to completion first (Phase A), then build the web app against the 
    - the home feed;
    - `core/pagination`;
    - a first version of `core/visibility` that covers deactivated users only.
-4. **Users + follows:** profiles, user search, public follows, follower/following lists, and avatars (multer + sharp, static `/uploads`).
+4. **Users + follows:** profiles, user search, public follows, follower/following lists, the Posts and Replies profile tabs, and avatars (multer + sharp, static `/uploads`). Following a private account already stores a `FollowRequest`; accepting and rejecting requests come in step 6, and the Likes tab in step 5.
 5. **Likes + notifications (REST).**
 6. **Private accounts + follow requests, blocking.** This step completes `core/visibility` (all of 5.1).
 7. **socket.io:**

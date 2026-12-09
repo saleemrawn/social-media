@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
 
-Current state: Phase A (API) is in progress. Build steps 1–3 are done (scaffold, auth, posts/threads/feed), so `users`, `follows`, `likes`, `blocks`, `notifications`, `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts), the blocks/private rules in [visibility.ts](apps/api/src/core/visibility.ts)).
+Current state: Phase A (API) is in progress. Build steps 1–4 are done (scaffold, auth, posts/threads/feed, users/follows/avatars), so `likes`, `blocks`, `notifications`, `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts), notifications in [follows.service.ts](apps/api/src/features/follows/follows.service.ts), the blocks/private rules in [visibility.ts](apps/api/src/core/visibility.ts)).
 
 ## Commands
 
@@ -69,14 +69,18 @@ Each feature folder (`features/<name>/`) follows the same split:
 - `db.ts`: the Prisma client (pg adapter), the `Db` type (client or transaction client, so helpers can run inside `$transaction`), and `isUniqueViolation` / `isRecordNotFound`.
 - `errors.ts`: `AppError`. Throw it from services; `middleware/errorHandler.ts` turns it into the `{ error: { code, message, details? } }` envelope.
 - `passport.ts`, `accessToken.ts`, `middleware/requireAuth.ts`: Passport runs with `session: false`. Strategy failures must produce the JSON 401 envelope, never Passport's plain-text 401.
-- `visibility.ts`: **the single definition of who can see whose content** (spec 5.1). Every service filters with `visibleUserWhere(viewerId)` or checks `canView`; never re-implement the rules inline.
-- `pagination.ts`: opaque `(createdAt, id)` keyset cursors (`keysetWhere`, `keysetOrderBy`, `toPage`, `paginationValidators`). Every list endpoint returns `{ items, nextCursor }`.
+- `visibility.ts`: **the single definition of who can see whose content** (spec 5.1). Every service filters with `visibleUserWhere(viewerId)` or checks `canView`; never re-implement the rules inline. `visibleProfileWhere` is the wider rule for profile headers and search, which stay visible for private accounts.
+- `pagination.ts`: opaque `(createdAt, id)` keyset cursors (`keysetWhere`, `keysetOrderBy`, `toPage`, `paginationValidators`). Every list endpoint returns `{ items, nextCursor }`. Tables without an `id` (e.g. `Follow`) pass another tiebreaker column.
+- `db.ts` also has `escapeLikePattern`: Prisma's `startsWith`/`contains` don't escape `%` and `_`, so escape user input first.
+
+`follows` and `users` are both mounted on `/users`, so their routes add `requireAuth` per route rather than with `router.use`. Avatars are stored as `avatars/{file}.webp` under `UPLOAD_DIR` and served publicly from `/uploads/avatars`.
 
 Posts use soft delete. A deleted post with replies is a tombstone (`deleted: true`, empty content) and appears only in thread views. Invisible posts inside a thread become "unavailable" placeholders. The queries for this are in `posts.queries.ts` and `posts.thread.ts`.
 
 ### Tests
 
 - API tests hit a real Postgres test DB. `test/global-setup.ts` runs `prisma migrate deploy` against `DATABASE_URL_TEST` once per run; `test/setup.ts` truncates every table before **each** test. `fileParallelism: false` is required because all files share one DB.
+- Tests point `UPLOAD_DIR` at a temp folder (`test/paths.ts`), which `global-setup.ts` empties once per run.
 - Helpers live in `apps/api/test/`: `factories.ts` (Faker defaults, low bcrypt cost, password `TEST_PASSWORD`) and `auth.ts` (`authHeader(user)` for a Bearer header). Tests override the fields they assert on, and each test file seeds Faker.
 - Unit tests (`*.test.ts`) sit next to the module they cover in `core/` and `packages/shared`.
 
