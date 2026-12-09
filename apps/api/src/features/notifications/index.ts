@@ -1,6 +1,7 @@
 export {
   createNotification,
   removeNotifications,
+  retypeNotifications,
   type NotificationEvent,
   type NotificationMatch,
 } from './notifications.events.js';

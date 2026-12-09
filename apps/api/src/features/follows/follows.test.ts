@@ -262,6 +262,62 @@ describe('GET /api/users/:username/followers and /following', () => {
     expect(ids(following)).toEqual([]);
   });
 
+  test('includes private users the viewer does not follow', async () => {
+    const [viewer, target, privateFan, privateFollowed] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+    ]);
+    await Promise.all([
+      createFollow(privateFan.id, target.id),
+      createFollow(target.id, privateFollowed.id),
+    ]);
+
+    const followers = await list(viewer, target.username, 'followers');
+    const following = await list(viewer, target.username, 'following');
+
+    expect(ids(followers)).toEqual([privateFan.id]);
+    expect(ids(following)).toEqual([privateFollowed.id]);
+  });
+
+  test('shows a private account its own private follower', async () => {
+    const [owner, privateFan] = await Promise.all([
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+    ]);
+    await createFollow(privateFan.id, owner.id);
+
+    const res = await list(owner, owner.username, 'followers');
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([privateFan.id]);
+  });
+
+  test.each(['followers', 'following'] as const)(
+    'responds 403 for %s of a private account to a non-follower',
+    async (which) => {
+      const [viewer, target] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+
+      const res = await list(viewer, target.username, which);
+
+      expect(res.status).toBe(403);
+      expect(errorOf(res).code).toBe('FORBIDDEN');
+    },
+  );
+
+  test.each(['followers', 'following'] as const)(
+    'lists %s of a private account to a follower',
+    async (which) => {
+      const [viewer, target] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+      await createFollow(viewer.id, target.id);
+
+      const res = await list(viewer, target.username, which);
+
+      expect(res.status).toBe(200);
+    },
+  );
+
   test.each(['followers', 'following'] as const)(
     'pages %s through createdAt ties without skipping anyone',
     async (which) => {

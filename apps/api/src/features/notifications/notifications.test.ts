@@ -275,6 +275,35 @@ describe('GET /api/notifications', () => {
     expect(ids(await list(viewer))).toEqual([shown.id]);
   });
 
+  test('leaves out a reply by a private account the viewer does not follow', async () => {
+    const [viewer, hidden, followed] = await Promise.all([
+      createUser(),
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+    ]);
+    await createFollow(viewer.id, followed.id);
+    const parent = await createPost(viewer.id);
+    const [hiddenReply, shownReply] = await Promise.all([
+      createReply(parent, hidden.id),
+      createReply(parent, followed.id),
+    ]);
+    await createNotification(viewer.id, hidden.id, { type: 'REPLY', postId: hiddenReply.id });
+    const shown = await createNotification(viewer.id, followed.id, {
+      type: 'REPLY',
+      postId: shownReply.id,
+    });
+
+    expect(ids(await list(viewer))).toEqual([shown.id]);
+    expect(await unreadCount(viewer)).toBe(1);
+  });
+
+  test('keeps a FOLLOW_ACCEPTED from a private account', async () => {
+    const [viewer, target] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    const shown = await createNotification(viewer.id, target.id, { type: 'FOLLOW_ACCEPTED' });
+
+    expect(ids(await list(viewer))).toEqual([shown.id]);
+  });
+
   test('leaves out notifications whose post was deleted', async () => {
     const [viewer, actor] = await Promise.all([createUser(), createUser()]);
     const parent = await createPost(viewer.id);

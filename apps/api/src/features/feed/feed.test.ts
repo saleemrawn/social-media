@@ -102,6 +102,16 @@ describe('GET /api/feed', () => {
     expect(ids(res)).toEqual([kept.id]);
   });
 
+  test('includes posts by a followed private account', async () => {
+    const [viewer, followed] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    await createFollow(viewer.id, followed.id);
+    const post = await createPost(followed.id);
+
+    const res = await getFeed(viewer);
+
+    expect(ids(res)).toEqual([post.id]);
+  });
+
   test('returns full PostDTOs from the viewer’s point of view', async () => {
     const [viewer, followed] = await Promise.all([createUser(), createUser()]);
     await createFollow(viewer.id, followed.id);

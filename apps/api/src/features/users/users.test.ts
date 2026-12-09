@@ -156,6 +156,24 @@ describe('GET /api/users/:username', () => {
     expect(profileOf(res)).toMatchObject({ followerCount: 1, followingCount: 1, postCount: 2 });
   });
 
+  test('counts private users in follows, even ones the viewer does not follow', async () => {
+    const [viewer, user, privateFan, privateFollowed] = await Promise.all([
+      createUser(),
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+    ]);
+    await Promise.all([
+      createFollow(privateFan.id, user.id),
+      createFollow(user.id, privateFollowed.id),
+    ]);
+
+    const res = await get(viewer, `/api/users/${user.username}`);
+
+    expect(res.status).toBe(200);
+    expect(profileOf(res)).toMatchObject({ followerCount: 1, followingCount: 1 });
+  });
+
   test.each([
     ['following', (viewerId: string, userId: string) => createFollow(viewerId, userId)],
     ['followedBy', (viewerId: string, userId: string) => createFollow(userId, viewerId)],
@@ -415,5 +433,72 @@ describe('GET /api/users/:username/replies', () => {
     const res = await get(viewer, '/api/users/nobody/replies');
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe('private accounts', () => {
+  const tabs = ['posts', 'replies'] as const;
+
+  /** A private account with one live post and one live reply. */
+  async function privateAuthor() {
+    const author = await createUser({ isPrivate: true });
+    const post = await createPost(author.id);
+    await createReply(post, author.id);
+    return author;
+  }
+
+  test.each(tabs)('hides the %s tab from a non-follower with 403', async (tab) => {
+    const [viewer, author] = await Promise.all([createUser(), privateAuthor()]);
+
+    const res = await get(viewer, `/api/users/${author.username}/${tab}`);
+
+    expect(res.status).toBe(403);
+    expect(errorOf(res).code).toBe('FORBIDDEN');
+  });
+
+  test.each(tabs)('still hides the %s tab while a request is pending', async (tab) => {
+    const [viewer, author] = await Promise.all([createUser(), privateAuthor()]);
+    await createFollowRequest(viewer.id, author.id);
+
+    const res = await get(viewer, `/api/users/${author.username}/${tab}`);
+
+    expect(res.status).toBe(403);
+  });
+
+  test.each(tabs)('shows the %s tab to a follower', async (tab) => {
+    const [viewer, author] = await Promise.all([createUser(), privateAuthor()]);
+    await createFollow(viewer.id, author.id);
+
+    const res = await get(viewer, `/api/users/${author.username}/${tab}`);
+
+    expect(res.status).toBe(200);
+    expect(pageOf(res).items).toHaveLength(1);
+  });
+
+  test.each(tabs)('shows the %s tab to the account itself', async (tab) => {
+    const author = await privateAuthor();
+
+    const res = await get(author, `/api/users/${author.username}/${tab}`);
+
+    expect(res.status).toBe(200);
+    expect(pageOf(res).items).toHaveLength(1);
+  });
+
+  test('shows a reply’s private parent as unavailable to a non-follower', async () => {
+    const [viewer, author, hidden] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser({ isPrivate: true }),
+    ]);
+    const parent = await createPost(hidden.id);
+    await createReply(parent, author.id);
+
+    const res = await get(viewer, `/api/users/${author.username}/replies`);
+
+    expect(pageOf<UserReply>(res).items[0]?.parent).toEqual({
+      id: parent.id,
+      parentId: null,
+      unavailable: true,
+    });
   });
 });

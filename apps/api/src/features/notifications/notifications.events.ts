@@ -1,5 +1,6 @@
 import type { NotificationType } from '@odin/shared';
 import type { Db } from '../../core/db.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 /** What happened, by whom, to whom: the source action of a notification (spec 5.7). */
 export interface NotificationEvent {
@@ -26,10 +27,24 @@ export async function createNotification(db: Db, event: NotificationEvent): Prom
   await db.notification.create({ data: { ...event } });
 }
 
+function matchWhere(match: NotificationMatch): Prisma.NotificationWhereInput {
+  const { types, actorId, recipientId, postId } = match;
+  return { type: { in: [...types] }, actorId, recipientId, postId };
+}
+
 /** Removes the notifications of an action that was undone (spec 5.7: unfollow, deleted reply…). */
 export async function removeNotifications(db: Db, match: NotificationMatch): Promise<void> {
-  const { types, actorId, recipientId, postId } = match;
-  await db.notification.deleteMany({
-    where: { type: { in: [...types] }, actorId, recipientId, postId },
-  });
+  await db.notification.deleteMany({ where: matchWhere(match) });
+}
+
+/**
+ * Changes the type of an action's notifications in place, keeping their id, time and read state:
+ * an accepted follow request's FOLLOW_REQUEST becomes a FOLLOW (spec 5.7).
+ */
+export async function retypeNotifications(
+  db: Db,
+  match: NotificationMatch,
+  type: NotificationType,
+): Promise<void> {
+  await db.notification.updateMany({ where: matchWhere(match), data: { type } });
 }

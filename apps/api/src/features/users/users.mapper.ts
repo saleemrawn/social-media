@@ -5,18 +5,19 @@ import {
   toCurrentUser,
   toUserSummary,
 } from '../../core/userDto.js';
-import { visibleUserWhere } from '../../core/visibility.js';
+import { visibleProfileWhere } from '../../core/visibility.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 /** At most one row: only whether the relation exists matters. */
 const EXISTS = { take: 1 } as const;
 
 /**
- * The columns a Profile needs, as seen by `viewerId`. Follow counts skip users the viewer can't
- * see; `postCount` is every live post, replies included.
+ * The columns a Profile needs, as seen by `viewerId`. Follow counts include every user whose
+ * profile the viewer can see, private accounts too; `postCount` is every live post, replies
+ * included.
  */
 export function profileSelect(viewerId: string) {
-  const visibleUser = visibleUserWhere(viewerId);
+  const visibleUser = visibleProfileWhere(viewerId);
   return {
     ...USER_SUMMARY_SELECT,
     bio: true,

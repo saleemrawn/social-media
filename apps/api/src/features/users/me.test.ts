@@ -10,7 +10,7 @@ import type { Response } from 'supertest';
 import request from 'supertest';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { authHeader } from '../../../test/auth.js';
-import { createFollowRequest, createUser } from '../../../test/factories.js';
+import { createFollowRequest, createNotification, createUser } from '../../../test/factories.js';
 import { createApp } from '../../app.js';
 import { prisma } from '../../core/db.js';
 
@@ -240,13 +240,65 @@ describe('PATCH /api/me', () => {
     expect(meOf(res).displayName).toBe('Still Allowed');
   });
 
-  test('going public leaves pending follow requests in place', async () => {
-    const [user, requester] = await Promise.all([createUser({ isPrivate: true }), createUser()]);
-    await createFollowRequest(requester.id, user.id);
+  test('going public accepts every pending follow request', async () => {
+    const [user, first, second] = await Promise.all([
+      createUser({ isPrivate: true }),
+      createUser(),
+      createUser({ isPrivate: true }),
+    ]);
+    const requests = await Promise.all(
+      [first, second].map(async (requester) => {
+        await createFollowRequest(requester.id, user.id);
+        return createNotification(user.id, requester.id, { type: 'FOLLOW_REQUEST' });
+      }),
+    );
 
     const res = await patchMe(user, { isPrivate: false });
 
     expect(res.status).toBe(200);
+    expect(meOf(res).isPrivate).toBe(false);
+    expect(await prisma.followRequest.count()).toBe(0);
+    const follows = await prisma.follow.findMany({
+      where: { followingId: user.id },
+      select: { followerId: true },
+    });
+    expect(follows.map((row) => row.followerId).sort()).toEqual([first.id, second.id].sort());
+    const received = await prisma.notification.findMany({
+      where: { recipientId: user.id },
+      orderBy: { id: 'asc' },
+    });
+    expect(received).toEqual(
+      requests
+        .map((notification) => ({ ...notification, type: 'FOLLOW' }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    const accepted = await prisma.notification.findMany({
+      where: { type: 'FOLLOW_ACCEPTED', actorId: user.id },
+      select: { recipientId: true },
+    });
+    expect(accepted.map((row) => row.recipientId).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  test.each([
+    ['staying private', { isPrivate: true }],
+    ['changing other settings', { bio: 'Still private' }],
+  ] as const)('%s leaves pending follow requests in place', async (_case, body) => {
+    const [user, requester] = await Promise.all([createUser({ isPrivate: true }), createUser()]);
+    await createFollowRequest(requester.id, user.id);
+
+    const res = await patchMe(user, body);
+
+    expect(res.status).toBe(200);
     expect(await prisma.followRequest.count({ where: { targetId: user.id } })).toBe(1);
+    expect(await prisma.follow.count()).toBe(0);
+  });
+
+  test('going public with no pending requests changes nothing else', async () => {
+    const user = await createUser({ isPrivate: true });
+
+    const res = await patchMe(user, { isPrivate: false });
+
+    expect(res.status).toBe(200);
+    expect(await prisma.notification.count()).toBe(0);
   });
 });

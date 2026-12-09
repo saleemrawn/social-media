@@ -3,10 +3,11 @@ import { prisma } from '../../core/db.js';
 import { keysetOrderBy, keysetWhere, toPage, type PageQuery } from '../../core/pagination.js';
 import { findContentUser } from '../../core/userLookup.js';
 import { USER_SUMMARY_SELECT, toUserSummary, type UserSummarySource } from '../../core/userDto.js';
-import { visibleUserWhere } from '../../core/visibility.js';
+import { visibleProfileWhere } from '../../core/visibility.js';
 
 /**
- * Follower and following lists, newest follow first. `Follow` has no id, so ties on `createdAt`
+ * Follower and following lists, newest follow first. They list every user whose profile the viewer
+ * can see, private accounts included (spec section 7). `Follow` has no id, so ties on `createdAt`
  * break on the listed user's id, which is unique within one list.
  */
 
@@ -15,7 +16,7 @@ interface FollowEntry {
   user: UserSummarySource;
 }
 
-function toUserPage(entries: readonly FollowEntry[], limit: number): Paginated<UserSummary> {
+export function toUserPage(entries: readonly FollowEntry[], limit: number): Paginated<UserSummary> {
   const rows = entries.map(({ createdAt, user }) => ({ createdAt, id: user.id, user }));
   return toPage(rows, limit, (row) => toUserSummary(row.user));
 }
@@ -29,7 +30,7 @@ export async function listFollowers(
   const rows = await prisma.follow.findMany({
     where: {
       followingId: target.id,
-      follower: visibleUserWhere(viewerId),
+      follower: visibleProfileWhere(viewerId),
       ...keysetWhere(cursor, 'desc', 'followerId'),
     },
     orderBy: keysetOrderBy('desc', 'followerId'),
@@ -51,7 +52,7 @@ export async function listFollowing(
   const rows = await prisma.follow.findMany({
     where: {
       followerId: target.id,
-      following: visibleUserWhere(viewerId),
+      following: visibleProfileWhere(viewerId),
       ...keysetWhere(cursor, 'desc', 'followingId'),
     },
     orderBy: keysetOrderBy('desc', 'followingId'),

@@ -19,6 +19,7 @@ function row(overrides: Partial<PostRow> = {}): PostRow {
       avatarPath: null,
       isPrivate: false,
       deactivatedAt: null,
+      followers: [],
     },
     likes: [],
     _count: { likes: 3, replies: 2 },

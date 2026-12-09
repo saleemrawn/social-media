@@ -20,6 +20,7 @@ function row(overrides: Partial<PostRow> = {}): PostRow {
       avatarPath: null,
       isPrivate: false,
       deactivatedAt: null,
+      followers: [],
     },
     likes: [],
     _count: { likes: 3, replies: 2 },
@@ -43,5 +44,14 @@ describe('toThreadPost', () => {
       parentId: 'parent-id',
       unavailable: true,
     });
+  });
+
+  test('hides a private author from a non-follower and shows them to a follower', () => {
+    const author = { ...row().author, isPrivate: true };
+    const hidden = row({ author });
+    const followed = row({ author: { ...author, followers: [{ followerId: VIEWER_ID }] } });
+
+    expect(toThreadPost(hidden, VIEWER_ID)).toMatchObject({ unavailable: true });
+    expect(toThreadPost(followed, VIEWER_ID)).toMatchObject({ id: followed.id, content: 'hello' });
   });
 });

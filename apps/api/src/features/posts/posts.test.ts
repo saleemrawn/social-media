@@ -611,3 +611,87 @@ describe('DELETE /api/posts/:id', () => {
     expect(missing.status).toBe(404);
   });
 });
+
+describe('private authors', () => {
+  function getPost(viewer: { id: string }, postId: string) {
+    return request(app).get(`/api/posts/${postId}`).set(authHeader(viewer));
+  }
+
+  test('a private author’s post is a 404 to a non-follower', async () => {
+    const [viewer, author] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    const post = await createPost(author.id);
+
+    const res = await getPost(viewer, post.id);
+
+    expect(res.status).toBe(404);
+    expect(errorOf(res).code).toBe('NOT_FOUND');
+  });
+
+  test('a private author’s post is visible to a follower and to the author', async () => {
+    const [viewer, author] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    await prisma.follow.create({ data: { followerId: viewer.id, followingId: author.id } });
+    const post = await createPost(author.id);
+
+    const asFollower = await getPost(viewer, post.id);
+    const asAuthor = await getPost(author, post.id);
+
+    expect(asFollower.status).toBe(200);
+    expect(asAuthor.status).toBe(200);
+  });
+
+  test('replying to a private author’s post is a 404 to a non-follower', async () => {
+    const [viewer, author] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    const post = await createPost(author.id);
+
+    const res = await request(app)
+      .post('/api/posts')
+      .set(authHeader(viewer))
+      .send({ content: 'reply', parentId: post.id });
+
+    expect(res.status).toBe(404);
+    expect(await prisma.post.count({ where: { authorId: viewer.id } })).toBe(0);
+  });
+
+  test('a private reply is unavailable to a non-follower and left out of replyCount', async () => {
+    const [viewer, author, hidden] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser({ isPrivate: true }),
+    ]);
+    const root = await createPost(author.id);
+    const reply = await createReply(root, hidden.id);
+
+    const thread = await getPost(viewer, root.id);
+    const replies = await request(app).get(`/api/posts/${root.id}/replies`).set(authHeader(viewer));
+
+    expect(threadOf(thread).post.replyCount).toBe(0);
+    expect(pageOf(replies).items).toEqual([{ id: reply.id, parentId: root.id, unavailable: true }]);
+  });
+
+  test('a private reply is shown and counted for a follower', async () => {
+    const [viewer, author, hidden] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser({ isPrivate: true }),
+    ]);
+    await prisma.follow.create({ data: { followerId: viewer.id, followingId: hidden.id } });
+    const root = await createPost(author.id);
+    const reply = await createReply(root, hidden.id);
+
+    const thread = await getPost(viewer, root.id);
+    const replies = await request(app).get(`/api/posts/${root.id}/replies`).set(authHeader(viewer));
+
+    expect(threadOf(thread).post.replyCount).toBe(1);
+    expect(pageOf(replies).items).toEqual([expect.objectContaining({ id: reply.id })]);
+  });
+
+  test('a private ancestor is unavailable to a non-follower', async () => {
+    const [viewer, hidden] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    const root = await createPost(hidden.id);
+    const reply = await createReply(root, viewer.id);
+
+    const res = await getPost(viewer, reply.id);
+
+    expect(threadOf(res).ancestors).toEqual([{ id: root.id, parentId: null, unavailable: true }]);
+  });
+});

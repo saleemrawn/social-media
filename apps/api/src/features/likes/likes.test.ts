@@ -135,6 +135,41 @@ describe('POST /api/posts/:id/like', () => {
     expect(likeOf(res)).toEqual({ likeCount: 2, likedByMe: true });
   });
 
+  test('counts likes from private users the viewer does not follow', async () => {
+    const [viewer, author, privateFan] = await Promise.all([
+      createUser(),
+      createUser(),
+      createUser({ isPrivate: true }),
+    ]);
+    const post = await createPost(author.id);
+    await createLike(privateFan.id, post.id);
+
+    const res = await like(viewer, post.id);
+
+    expect(likeOf(res)).toEqual({ likeCount: 2, likedByMe: true });
+  });
+
+  test('responds 404 for a private author’s post to a non-follower', async () => {
+    const [viewer, author] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    const post = await createPost(author.id);
+
+    const res = await like(viewer, post.id);
+
+    expect(res.status).toBe(404);
+    expect(await prisma.like.count()).toBe(0);
+  });
+
+  test('likes a private author’s post as a follower', async () => {
+    const [viewer, author] = await Promise.all([createUser(), createUser({ isPrivate: true })]);
+    await prisma.follow.create({ data: { followerId: viewer.id, followingId: author.id } });
+    const post = await createPost(author.id);
+
+    const res = await like(viewer, post.id);
+
+    expect(res.status).toBe(200);
+    expect(likeOf(res)).toEqual({ likeCount: 1, likedByMe: true });
+  });
+
   test('likes replies too', async () => {
     const [viewer, author] = await Promise.all([createUser(), createUser()]);
     const reply = await createReply(await createPost(author.id), author.id);
@@ -337,6 +372,49 @@ describe('GET /api/users/:username/likes', () => {
     const res = await listLikes(viewer, 'fan');
 
     expect(ids(res)).toEqual([live.id]);
+  });
+
+  test('leaves out posts by private authors the viewer does not follow', async () => {
+    const [viewer, fan, author, followedAuthor] = await Promise.all([
+      createUser(),
+      createUser({ username: 'fan' }),
+      createUser({ isPrivate: true }),
+      createUser({ isPrivate: true }),
+    ]);
+    await prisma.follow.create({ data: { followerId: viewer.id, followingId: followedAuthor.id } });
+    const [hidden, shown] = await Promise.all([
+      createPost(author.id),
+      createPost(followedAuthor.id),
+    ]);
+    await Promise.all([hidden, shown].map((post) => createLike(fan.id, post.id)));
+
+    const res = await listLikes(viewer, 'fan');
+
+    expect(ids(res)).toEqual([shown.id]);
+  });
+
+  test('responds 403 for a private user’s likes to a non-follower', async () => {
+    const viewer = await createUser();
+    await createUser({ username: 'secret', isPrivate: true });
+
+    const res = await listLikes(viewer, 'secret');
+
+    expect(res.status).toBe(403);
+    expect(errorOf(res).code).toBe('FORBIDDEN');
+  });
+
+  test('lists a private user’s likes to the user themselves', async () => {
+    const [user, author] = await Promise.all([
+      createUser({ username: 'secret', isPrivate: true }),
+      createUser(),
+    ]);
+    const post = await createPost(author.id);
+    await createLike(user.id, post.id);
+
+    const res = await listLikes(user, 'secret');
+
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([post.id]);
   });
 
   test("describes each post from the viewer's side, not the profile owner's", async () => {

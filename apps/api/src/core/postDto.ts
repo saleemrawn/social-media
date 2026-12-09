@@ -1,21 +1,25 @@
 import type { LikeResponse, PostDTO } from '@odin/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { USER_SUMMARY_SELECT, toUserSummary } from './userDto.js';
-import { visibleUserWhere } from './visibility.js';
+import { visibilitySelect, visibleProfileWhere, visibleUserWhere } from './visibility.js';
 
 /** Whether `viewerId` liked the post: at most their own like row. */
 function viewerLikeSelect(viewerId: string) {
   return { where: { userId: viewerId }, select: { userId: true }, take: 1 };
 }
 
-/** `likeCount` counts only likes from users the viewer can see (spec section 7). */
+/**
+ * `likeCount` counts likes from users whose profile the viewer can see (spec section 7): a like by
+ * a private account still counts, as it does in their notifications.
+ */
 function visibleLikesCount(viewerId: string) {
-  return { where: { user: visibleUserWhere(viewerId) } };
+  return { where: { user: visibleProfileWhere(viewerId) } };
 }
 
 /**
- * The columns a PostDTO needs, as seen by `viewerId`. Counts skip content the viewer can't see:
- * likes by hidden users, and replies that are deleted or by hidden authors.
+ * The columns a PostDTO needs, as seen by `viewerId`. Counts skip what the viewer can't see: likes
+ * by hidden users, and replies that are deleted or by authors whose content is hidden. The author
+ * carries `visibilitySelect`, so a thread can check `canView` on it.
  *
  * It lives in core, not in the posts feature, because features that posts itself calls (such as
  * notifications) also return PostDTOs.
@@ -29,7 +33,7 @@ export function postSelect(viewerId: string) {
     createdAt: true,
     editedAt: true,
     deletedAt: true,
-    author: { select: { ...USER_SUMMARY_SELECT, deactivatedAt: true } },
+    author: { select: { ...USER_SUMMARY_SELECT, ...visibilitySelect(viewerId) } },
     likes: viewerLikeSelect(viewerId),
     _count: {
       select: {
