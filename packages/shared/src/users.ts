@@ -63,6 +63,13 @@ export function validateBio(value: string): string | null {
   return null;
 }
 
+/** PATCH /me: at least one field; unknown fields are ignored. */
+export interface UpdateMeRequest {
+  displayName?: string;
+  bio?: string;
+  isPrivate?: boolean;
+}
+
 /** GET /users/search returns at most this many users (spec section 7). */
 export const USER_SEARCH_MAX_RESULTS = 20;
 export const USER_SEARCH_QUERY_MAX_LENGTH = 50;

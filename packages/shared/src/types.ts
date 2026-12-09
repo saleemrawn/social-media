@@ -30,6 +30,11 @@ export interface CurrentUser extends UserSummary {
   pendingEmail: string | null;
 }
 
+/** GET and PATCH /me: the signed-in user with the settings the profile form edits. */
+export interface Me extends CurrentUser {
+  bio: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   user: CurrentUser;
