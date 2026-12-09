@@ -6,7 +6,7 @@ import { usernameParam } from '../users/index.js';
 import * as controller from './follows.controller.js';
 
 // Mounted on /users next to `users`, so each route authenticates itself (see users.routes.ts).
-// POST /follow gets requireVerified in build step 8 and the follows rate limiter in step 9.
+// POST /follow gets requireVerified in build step A15 and the follows rate limiter in A16.
 export const followsRouter = Router();
 
 followsRouter.post('/:username/follow', requireAuth, usernameParam(), validate, controller.follow);

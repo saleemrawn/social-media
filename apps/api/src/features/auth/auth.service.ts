@@ -64,7 +64,7 @@ export async function register(input: RegisterRequest): Promise<AuthSession> {
       });
       return { user: created, refresh: await issueRefreshToken(tx, created.id) };
     });
-    // Email verification (spec 5.10) is wired up in build step 8.
+    // Email verification (spec 5.10) is wired up in build step A15.
     return session(user, refresh.token);
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;

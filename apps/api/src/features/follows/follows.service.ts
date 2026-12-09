@@ -21,7 +21,7 @@ export async function followUser(viewerId: string, username: string): Promise<Fo
 
   if (target.isPrivate) {
     await prisma.followRequest.createMany({ data: [request], skipDuplicates: true });
-    // Build step 5: a FOLLOW_REQUEST notification when a request was created.
+    // Build step A5: a FOLLOW_REQUEST notification when a request was created.
     return { state: 'requested' };
   }
   // A request left over from when the account was private is settled by the follow itself.
@@ -29,7 +29,7 @@ export async function followUser(viewerId: string, username: string): Promise<Fo
     prisma.follow.createMany({ data: [pair], skipDuplicates: true }),
     prisma.followRequest.deleteMany({ where: request }),
   ]);
-  // Build step 5: a FOLLOW notification when a follow was created.
+  // Build step A5: a FOLLOW notification when a follow was created.
   return { state: 'following' };
 }
 
@@ -40,5 +40,5 @@ export async function unfollowUser(viewerId: string, username: string): Promise<
     prisma.follow.deleteMany({ where: { followerId: viewerId, followingId: target.id } }),
     prisma.followRequest.deleteMany({ where: { requesterId: viewerId, targetId: target.id } }),
   ]);
-  // Build step 5: remove the FOLLOW / FOLLOW_REQUEST notification (spec 5.7).
+  // Build step A5: remove the FOLLOW / FOLLOW_REQUEST notification (spec 5.7).
 }

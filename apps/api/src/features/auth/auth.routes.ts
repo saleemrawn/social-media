@@ -7,7 +7,7 @@ import { INVALID_CREDENTIALS_MESSAGE } from './auth.service.js';
 import { loginValidators, registerValidators } from './auth.validators.js';
 import { LOCAL_STRATEGY, registerLocalStrategy } from './localStrategy.js';
 
-// Rate limiters are added in build step 9 (spec section 10).
+// Rate limiters are added in build step A16 (spec section 10).
 export const authRouter = Router();
 
 registerLocalStrategy();

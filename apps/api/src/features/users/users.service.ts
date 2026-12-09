@@ -33,7 +33,7 @@ export async function findProfileUser(viewerId: string, username: string): Promi
 }
 
 /**
- * The user whose content (posts, replies, follow lists) the viewer may see, or 404. Step 6 adds
+ * The user whose content (posts, replies, follow lists) the viewer may see, or 404. Step A8 adds
  * private accounts to `canView` and decides the error a non-follower gets.
  */
 export async function findContentUser(viewerId: string, username: string): Promise<ProfileUser> {

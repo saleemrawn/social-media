@@ -5,7 +5,7 @@ import { validate } from '../../core/middleware/validate.js';
 import * as controller from './posts.controller.js';
 import { createPostValidators, postIdParam, updatePostValidators } from './posts.validators.js';
 
-// requireVerified (build step 8) and rate limiters (step 9) are added later (spec 5.10, 10).
+// requireVerified (build step A15) and rate limiters (A16) are added later (spec 5.10, 10).
 export const postsRouter = Router();
 
 postsRouter.use(requireAuth);
