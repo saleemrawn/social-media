@@ -1,0 +1,118 @@
+import {
+  normalizeEmail,
+  normalizeUsername,
+  type CurrentUser,
+  type RegisterRequest,
+  type ValidationErrorDetail,
+} from '@odin/shared';
+import { signAccessToken } from '../../core/accessToken.js';
+import { isUniqueViolation, prisma } from '../../core/db.js';
+import { AppError } from '../../core/errors.js';
+import type { AuthUser } from '../../core/passport.js';
+import { CURRENT_USER_SELECT, toCurrentUser, type CurrentUserSource } from '../../core/userDto.js';
+import { checkPassword, hashPassword } from './passwords.js';
+import {
+  invalidSession,
+  issueRefreshToken,
+  revokeRefreshToken,
+  rotateRefreshToken,
+} from './refreshTokens.js';
+
+/** Also used by reactivation (spec 5.8), so neither endpoint reveals which part was wrong. */
+export const INVALID_CREDENTIALS_MESSAGE = 'Invalid username, email or password';
+
+/** What a successful sign-in hands the controller: the body fields plus the cookie value. */
+export interface AuthSession {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly user: CurrentUser;
+}
+
+function session(user: CurrentUserSource, refreshToken: string): AuthSession {
+  return { accessToken: signAccessToken(user.id), refreshToken, user: toCurrentUser(user) };
+}
+
+/** Throws 409 CONFLICT naming each field whose value another account already holds. */
+async function assertAvailable(username: string, email: string): Promise<void> {
+  const taken = await prisma.user.findMany({
+    where: { OR: [{ username }, { email }] },
+    select: { username: true, email: true },
+  });
+  const details: ValidationErrorDetail[] = [
+    ...(taken.some((u) => u.username === username)
+      ? [{ field: 'username', message: 'That username is taken' }]
+      : []),
+    ...(taken.some((u) => u.email === email)
+      ? [{ field: 'email', message: 'An account with that email already exists' }]
+      : []),
+  ];
+  if (details.length > 0) {
+    throw new AppError('CONFLICT', 'That username or email is already in use', details);
+  }
+}
+
+export async function register(input: RegisterRequest): Promise<AuthSession> {
+  const username = normalizeUsername(input.username);
+  const email = normalizeEmail(input.email);
+  await assertAvailable(username, email);
+  const passwordHash = await hashPassword(input.password);
+
+  try {
+    const { user, refresh } = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: { username, email, passwordHash, displayName: input.displayName },
+      });
+      return { user: created, refresh: await issueRefreshToken(tx, created.id) };
+    });
+    // Email verification (spec 5.10) is wired up in build step 8.
+    return session(user, refresh.token);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // Lost a race with a concurrent registration: report which field it took.
+    await assertAvailable(username, email);
+    throw new AppError('CONFLICT', 'That username or email is already in use');
+  }
+}
+
+/**
+ * The passport-local verify step: the account behind a username or email and password, or null
+ * when they don't match. A deactivated account throws 403, but only to someone who knows the
+ * password (spec 5.8).
+ */
+export async function verifyCredentials(
+  identifier: string,
+  password: string,
+): Promise<AuthUser | null> {
+  const trimmed = identifier.trim();
+  const where = trimmed.includes('@')
+    ? { email: normalizeEmail(trimmed) }
+    : { username: normalizeUsername(trimmed) };
+  const user = await prisma.user.findUnique({
+    where,
+    select: { ...CURRENT_USER_SELECT, passwordHash: true, deactivatedAt: true },
+  });
+
+  const isPasswordValid = await checkPassword(password, user?.passwordHash);
+  if (!user || !isPasswordValid) return null;
+  if (user.deactivatedAt) {
+    throw new AppError('ACCOUNT_DEACTIVATED', 'This account is deactivated');
+  }
+  const { passwordHash: _passwordHash, deactivatedAt: _deactivatedAt, ...authUser } = user;
+  return authUser;
+}
+
+/** Signs in a user whose credentials were already verified: a new refresh token family. */
+export async function startSession(user: AuthUser): Promise<AuthSession> {
+  const refresh = await issueRefreshToken(prisma, user.id);
+  return session(user, refresh.token);
+}
+
+export async function refresh(refreshToken: string | undefined): Promise<AuthSession> {
+  if (!refreshToken) throw invalidSession();
+  const rotated = await rotateRefreshToken(refreshToken);
+  return session(rotated.user, rotated.token);
+}
+
+export async function logout(refreshToken: string | undefined): Promise<void> {
+  if (refreshToken) await revokeRefreshToken(refreshToken);
+}

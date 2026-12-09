@@ -33,3 +33,17 @@ export function validateEmail(value: string): string | null {
   if (!EMAIL_PATTERN.test(email)) return 'Enter a valid email address';
   return null;
 }
+
+/** POST /auth/register */
+export interface RegisterRequest {
+  username: string;
+  email: string;
+  password: string;
+  displayName: string;
+}
+
+/** POST /auth/login: `identifier` is an email or a username. */
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}

@@ -1,7 +1,19 @@
 import type { ValidationErrorDetail } from '@odin/shared';
 import type { RequestHandler } from 'express';
-import { validationResult, type ValidationError } from 'express-validator';
+import { validationResult, type CustomValidator, type ValidationError } from 'express-validator';
 import { AppError } from '../errors.js';
+
+/** A `packages/shared` form check: returns an error message, or null when the value is valid. */
+export type SharedValidator = (value: string) => string | null;
+
+/** Adapts a shared form check to express-validator's `.custom()`, so API and web share one rule. */
+export function sharedRule(check: SharedValidator): CustomValidator {
+  return (value: string) => {
+    const problem = check(value);
+    if (problem) throw new Error(problem);
+    return true;
+  };
+}
 
 function toDetail(error: ValidationError): ValidationErrorDetail {
   const field = error.type === 'field' ? error.path : error.type;

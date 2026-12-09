@@ -3,7 +3,7 @@ import { body, matchedData } from 'express-validator';
 import request from 'supertest';
 import { describe, expect, test } from 'vitest';
 import { errorHandler } from './errorHandler.js';
-import { validate } from './validate.js';
+import { sharedRule, validate } from './validate.js';
 
 function buildApp() {
   const app = express();
@@ -45,5 +45,34 @@ describe('validate middleware', () => {
         ],
       },
     });
+  });
+});
+
+describe('sharedRule', () => {
+  const noDigits = (value: string) => (/\d/.test(value) ? 'No digits allowed' : null);
+
+  function appWithRule() {
+    const app = express();
+    app.use(express.json());
+    app.post('/rule', body('word').custom(sharedRule(noDigits)), validate, (_req, res) => {
+      res.sendStatus(204);
+    });
+    app.use(errorHandler);
+    return app;
+  }
+
+  test('passes values the shared check accepts', async () => {
+    const res = await request(appWithRule()).post('/rule').send({ word: 'odin' });
+
+    expect(res.status).toBe(204);
+  });
+
+  test('uses the shared check message as the field error', async () => {
+    const res = await request(appWithRule()).post('/rule').send({ word: 'odin2' });
+
+    expect(res.status).toBe(400);
+    expect((res.body as { error: { details: unknown } }).error.details).toEqual([
+      { field: 'word', message: 'No digits allowed' },
+    ]);
   });
 });

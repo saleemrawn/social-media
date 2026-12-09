@@ -1,12 +1,7 @@
-import jwt from 'jsonwebtoken';
-import { config } from '../src/core/config.js';
+import { signAccessToken } from '../src/core/accessToken.js';
 
-// TODO(Phase A step 2): delegate to the auth feature's token signer once it exists.
 export function accessTokenFor(userId: string): string {
-  return jwt.sign({ sub: userId }, config.jwtAccessSecret, {
-    algorithm: 'HS256',
-    expiresIn: config.accessTokenTtlSeconds,
-  });
+  return signAccessToken(userId);
 }
 
 export function authHeader(user: { id: string }): { Authorization: string } {

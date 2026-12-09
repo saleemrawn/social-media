@@ -1,7 +1,19 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { config } from './config.js';
+
+const UNIQUE_VIOLATION_CODE = 'P2002';
 
 export const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: config.databaseUrl }),
 });
+
+/** A query or transaction client: lets helpers run inside or outside `prisma.$transaction`. */
+export type Db = PrismaClient | Prisma.TransactionClient;
+
+/** True when Prisma rejected a write because a unique constraint already holds the value. */
+export function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === UNIQUE_VIOLATION_CODE
+  );
+}
