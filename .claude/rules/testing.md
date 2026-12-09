@@ -7,6 +7,10 @@ Test Types (ALL required):
 1. **Unit Tests** - Individual functions, utilities, components
 2. **Integration Tests** - API endpoints, database operations
 
+### Manual Browser Checks
+
+Once `apps/web` exists, use the Playwright MCP server to check UI changes in a real browser against the dev servers. This is a manual check and does not replace the Playwright E2E specs in `e2e/`.
+
 ## Test-Driven Development
 
 MANDATORY workflow:

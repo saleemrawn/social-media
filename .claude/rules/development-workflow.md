@@ -8,7 +8,7 @@ The Feature Implementation Workflow describes the development pipeline: research
 
 0. **Research & Reuse** _(mandatory before any new implementation)_
    - **GitHub code search first:** Run `gh search repos` and `gh search code` to find existing implementations, templates, and patterns before writing anything new.
-   - **Library docs second:** Use primary vendor docs to confirm API behavior, package usage, and version-specific details before implementing.
+   - **Library docs second:** Use the Context7 MCP server (`resolve-library-id`, then `query-docs`) to confirm API behavior, package usage, and version-specific details before implementing. Fall back to primary vendor docs when Context7 has no match.
    - **Check package registries:** Search npm, PyPI, crates.io, and other registries before writing utility code. Prefer battle-tested libraries over hand-rolled solutions.
    - **Search for adaptable implementations:** Look for open-source projects that solve 80%+ of the problem and can be forked, ported, or wrapped.
    - Prefer adopting or porting a proven approach over writing net-new code when it meets the requirement.
