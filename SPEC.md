@@ -244,11 +244,17 @@ Home feed: the viewer's own top-level posts plus top-level posts from the users 
 
 Blocking:
 
-- Removes follows in both directions and any pending requests between the two users.
-- Prevents either user from following, replying to, liking or viewing the other. Their profile shows "This account is unavailable".
-- Hides each user from the other in search, feed, threads (placeholder), like lists and notifications.
+- Removes follows in both directions and any pending requests between the two users, with their `FOLLOW` and `FOLLOW_REQUEST` notifications, as if each had unfollowed the other.
+- Prevents either user from following, replying to, liking or viewing the other.
+- Hides each user from the other in search, user lists and counts, feed, threads (placeholder), like lists, `likeCount` and notifications.
 
-Blocking is silent: the blocked user is not notified. Unblocking does not restore follows.
+Profiles of a blocked pair (A blocks B):
+
+- A still opens B's profile header, with `relationship.blocking: true`, so the page offers Unblock. B's content tabs give A `403 FORBIDDEN`, and following B gives `403` until A unblocks.
+- B gets `404` for A's profile, its tabs, and block, unblock and follow, exactly as for an unknown or deactivated account. B's profile page shows "This account is unavailable".
+- Because block and unblock look the target up the same way, B can't block A while A's block stands. A `204` would reveal that A is active.
+
+Blocking is silent: the blocked user is not notified. Unblocking does not restore follows. Likes and other notifications between the two are kept, only hidden, so they reappear after an unblock.
 
 ### 5.6 Likes
 
@@ -260,7 +266,7 @@ A user can like any post visible to them, once per post. They can unlike. The po
 - Never created for self-actions or between blocked users.
 - Removed when the source action is undone: unlike, unfollow, a cancelled or rejected request, a deleted reply. An accepted request (by hand or on going public) turns its `FOLLOW_REQUEST` into a `FOLLOW` in place. A leftover request settled by a direct follow swaps its `FOLLOW_REQUEST` for a new `FOLLOW`.
 - Repeating an idempotent action (follow, like) never creates a second notification.
-- The list and the unread count hide notifications whose actor is no longer visible (deactivated, or blocked from A9) or whose post the viewer can no longer see. A private requester stays listed.
+- The list and the unread count hide notifications whose actor is no longer visible (deactivated, or blocked either way) or whose post the viewer can no longer see. A private requester stays listed.
 - A list view, newest first, with an unread badge and a "mark all read" action.
 
 ### 5.8 Account settings and lifecycle
@@ -430,7 +436,7 @@ Base path is `/api`. JSON in and out.
 
 Routes marked _(verified only)_ also run `requireVerified` (5.10).
 
-The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/followers`, `/following`) return `404` for an unknown or deactivated user and `403 FORBIDDEN` for a private account the viewer doesn't follow (5.1).
+The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/followers`, `/following`) return `404` for an unknown or deactivated user or one who blocks the viewer, and `403 FORBIDDEN` for a private account the viewer doesn't follow or a user the viewer blocks (5.1, 5.5).
 
 | Method & path                             | Purpose                                                                                                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -457,7 +463,7 @@ The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/foll
 | GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                |
 | POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                         |
 | DELETE `/me/follow-requests/:userId`      | reject → `204`, idempotent; `400` for a non-UUID id                                                                                                      |
-| GET `/me/blocks`                          | blocked users (paginated)                                                                                                                                |
+| GET `/me/blocks`                          | users the viewer blocks as `UserSummary`, newest block first (paginated); deactivated users are left out                                                 |
 | **Users**                                 |                                                                                                                                                          |
 | GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20, ordered by username → `{ items: UserSummary[] }`; `q` is 1–50 characters            |
 | GET `/users/:username`                    | Profile                                                                                                                                                  |
@@ -468,8 +474,8 @@ The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/foll
 | GET `/users/:username/following`          | UserSummary list, newest follow first                                                                                                                    |
 | POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }`, idempotent; `403` for yourself _(verified only)_                                            |
 | DELETE `/users/:username/follow`          | unfollow or cancel request                                                                                                                               |
-| POST `/users/:username/block`             | block                                                                                                                                                    |
-| DELETE `/users/:username/block`           | unblock                                                                                                                                                  |
+| POST `/users/:username/block`             | block → `204`, idempotent, silent; removes follows and requests both ways; `403` for yourself; `404` if the user blocks the viewer                       |
+| DELETE `/users/:username/block`           | unblock → `204`, idempotent; follows are not restored                                                                                                    |
 | **Posts**                                 |                                                                                                                                                          |
 | GET `/feed`                               | home feed                                                                                                                                                |
 | POST `/posts`                             | `{ content, parentId? }` _(verified only)_                                                                                                               |
