@@ -59,6 +59,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 │  │     │  ├─ passport.ts      # Passport setup: JWT strategy, authenticate() bridge to the error envelope
 │  │     │  ├─ pagination.ts    # cursor encode/decode helpers
 │  │     │  ├─ visibility.ts    # canView(viewer, user) + Prisma where-clauses (rules 5.1)
+│  │     │  ├─ userLookup.ts    # :username param + findProfileUser / findContentUser (404 / 403)
 │  │     │  ├─ userDto.ts       # UserSummary / CurrentUser mapping
 │  │     │  ├─ postDto.ts       # postSelect + PostDTO mapping (shared by posts, feed, notifications…)
 │  │     │  ├─ mail/            # nodemailer transport from config, sendMail(), text + HTML templates
@@ -215,7 +216,9 @@ For posts that aren't visible:
 - Direct fetch → `404`.
 - Inside a thread (as an ancestor or a reply) → a placeholder "This post is unavailable".
 
-Private profile seen by a non-follower: the header is visible (avatar, display name, username, bio, counts, "Request to follow" button). Posts, Replies, Likes and follower/following lists are hidden.
+Private profile seen by a non-follower: the header is visible (avatar, display name, username, bio, counts, "Request to follow" button). Posts, Replies, Likes and follower/following lists are hidden: those endpoints return `403 FORBIDDEN` (the account exists, so it isn't a 404).
+
+A private account still appears wherever a user is listed or counted: search, follower/following lists and counts, follow requests, notification actors and `likeCount`. Only its content (posts, replies, likes) is gated.
 
 ### 5.2 Posts and threads
 
@@ -233,9 +236,9 @@ Home feed: the viewer's own top-level posts plus top-level posts from the users 
 ### 5.4 Follows and private accounts
 
 - Following a public account creates a `Follow` immediately and sends a `FOLLOW` notification.
-- Following a private account creates a `FollowRequest` and sends a `FOLLOW_REQUEST` notification. The target can accept (this creates the Follow and sends `FOLLOW_ACCEPTED` to the requester) or reject (silent). The requester can cancel.
+- Following a private account creates a `FollowRequest` and sends a `FOLLOW_REQUEST` notification. The target can accept (this creates the Follow, changes the target's `FOLLOW_REQUEST` notification into a `FOLLOW` in place, keeping its time and read state, and sends `FOLLOW_ACCEPTED` to the requester) or reject (silent: the request and its notification are removed). The requester can cancel.
 - Unfollow, or cancel a pending request, at any time.
-- When an account switches from private to public, all pending requests are auto-accepted.
+- When an account switches from private to public, all pending requests are auto-accepted in the same transaction, exactly as if each were accepted by hand.
 
 ### 5.5 Blocking
 
@@ -255,7 +258,7 @@ A user can like any post visible to them, once per post. They can unlike. The po
 
 - Created for: like, reply (to the parent's author), follow, follow request, follow accepted.
 - Never created for self-actions or between blocked users.
-- Removed when the source action is undone: unlike, unfollow, a cancelled request, a deleted reply. A request settled by a direct follow (the account went public) swaps its `FOLLOW_REQUEST` for a `FOLLOW`.
+- Removed when the source action is undone: unlike, unfollow, a cancelled or rejected request, a deleted reply. An accepted request (by hand or on going public) turns its `FOLLOW_REQUEST` into a `FOLLOW` in place. A leftover request settled by a direct follow swaps its `FOLLOW_REQUEST` for a new `FOLLOW`.
 - Repeating an idempotent action (follow, like) never creates a second notification.
 - The list and the unread count hide notifications whose actor is no longer visible (deactivated, or blocked from A9) or whose post the viewer can no longer see. A private requester stays listed.
 - A list view, newest first, with an unread badge and a "mark all read" action.
@@ -405,7 +408,7 @@ Base path is `/api`. JSON in and out.
 
 **PostDTO**: `{ id, author: UserSummary, content, createdAt, editedAt, deleted: boolean, parentId, likeCount, replyCount, likedByMe }`.
 
-- `likeCount` counts likes from users the viewer can see. `replyCount` counts replies that aren't deleted and whose author the viewer can see.
+- `likeCount` counts likes from users whose profile the viewer can see (private accounts included). `replyCount` counts replies that aren't deleted and whose author's content the viewer can see.
 - A tombstone has `deleted: true` and `content: ""`.
 
 **LikeResponse**: `{ likeCount, likedByMe }`, the post's like state after a like or unlike, counted the same way as in PostDTO.
@@ -416,7 +419,7 @@ Base path is `/api`. JSON in and out.
 
 **Profile**: `UserSummary + { bio, createdAt, followerCount, followingCount, postCount, relationship: { following, followedBy, requested, blocking } }`.
 
-- `followerCount` and `followingCount` count users the viewer can see. `postCount` counts the user's live posts, replies included.
+- `followerCount` and `followingCount` count users whose profile the viewer can see (private accounts included). `postCount` counts the user's live posts, replies included.
 - `relationship` is from the viewer's side: `following` (the viewer follows them), `followedBy` (they follow the viewer), `requested` (the viewer has a pending request to them), `blocking` (the viewer blocks them).
 
 **UserReply**: `{ post: PostDTO, parent: ThreadPost }`, one of the user's replies with the post it answers. A deleted parent is a tombstone and a hidden one an UnavailablePost, as in a thread.
@@ -426,6 +429,8 @@ Base path is `/api`. JSON in and out.
 **Me** (`GET` and `PATCH /me`): `CurrentUser + { bio }`, the signed-in user with the settings the profile form edits.
 
 Routes marked _(verified only)_ also run `requireVerified` (5.10).
+
+The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/followers`, `/following`) return `404` for an unknown or deactivated user and `403 FORBIDDEN` for a private account the viewer doesn't follow (5.1).
 
 | Method & path                             | Purpose                                                                                                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -449,9 +454,9 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                    |
 | PATCH `/me/password`                      | `{ newPassword, currentPassword }`                                                                                                                       |
 | POST `/me/deactivate`                     | `{ currentPassword }`                                                                                                                                    |
-| GET `/me/follow-requests`                 | incoming pending requests (paginated)                                                                                                                    |
-| POST `/me/follow-requests/:userId/accept` | accept                                                                                                                                                   |
-| DELETE `/me/follow-requests/:userId`      | reject                                                                                                                                                   |
+| GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                |
+| POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                         |
+| DELETE `/me/follow-requests/:userId`      | reject → `204`, idempotent; `400` for a non-UUID id                                                                                                      |
 | GET `/me/blocks`                          | blocked users (paginated)                                                                                                                                |
 | **Users**                                 |                                                                                                                                                          |
 | GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20, ordered by username → `{ items: UserSummary[] }`; `q` is 1–50 characters            |
