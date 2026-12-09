@@ -423,6 +423,8 @@ Base path is `/api`. JSON in and out.
 
 **CurrentUser** (the `user` returned by register, login, reactivate and refresh, and by `GET /me`): `UserSummary + { email, emailVerified: boolean, pendingEmail: string | null }`.
 
+**Me** (`GET` and `PATCH /me`): `CurrentUser + { bio }`, the signed-in user with the settings the profile form edits.
+
 Routes marked _(verified only)_ also run `requireVerified` (5.10).
 
 | Method & path                             | Purpose                                                                                                                                                  |
@@ -437,8 +439,8 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | POST `/auth/reset-password`               | `{ token, newPassword }` → `204`; `400 INVALID_RESET_TOKEN` if the token is missing, used or expired                                                     |
 | POST `/auth/verify-email`                 | `{ token }` → `204`; `400 INVALID_VERIFICATION_TOKEN` if missing, used, expired or superseded; `409` if a pending address was taken meanwhile (see 5.10) |
 | **Me / settings**                         |                                                                                                                                                          |
-| GET `/me`                                 | CurrentUser + settings                                                                                                                                   |
-| PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }`                                                                                                                     |
+| GET `/me`                                 | Me                                                                                                                                                       |
+| PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }` → Me; strings are trimmed, `isPrivate` must be a boolean, `400` if none is sent                                     |
 | PUT `/me/avatar`                          | multipart `avatar` → CurrentUser; `400 VALIDATION_ERROR` for a missing file, a bad type, a file over 2 MB or an unreadable image (see section 9)         |
 | DELETE `/me/avatar`                       | remove avatar → `204`                                                                                                                                    |
 | PATCH `/me/username`                      | `{ username, currentPassword }`                                                                                                                          |

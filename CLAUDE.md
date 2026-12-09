@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
 
-Current state: Phase A (API) is in progress. Build steps A1–A6 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes) and A7 (profile settings) is next, so `blocks`, `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts), the blocks/private rules in [visibility.ts](apps/api/src/core/visibility.ts)).
+Current state: Phase A (API) is in progress. Build steps A1–A7 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings) and A8 (private accounts + follow requests) is next, so `blocks`, `core/mail`, `core/realtime`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts), the blocks/private rules in [visibility.ts](apps/api/src/core/visibility.ts)).
 
 ## Commands
 
@@ -75,6 +75,8 @@ Each feature folder (`features/<name>/`) follows the same split:
 - `db.ts` also has `escapeLikePattern`: Prisma's `startsWith`/`contains` don't escape `%` and `_`, so escape user input first.
 
 `follows` and `users` are both mounted on `/users`, so their routes add `requireAuth` per route rather than with `router.use`. Avatars are stored as `avatars/{file}.webp` under `UPLOAD_DIR` and served publicly from `/uploads/avatars`.
+
+`/me` (settings, avatar) lives in `features/users` as the `me.*` files. Don't add a whole-body `body()` check to a validator chain: express-validator then puts the entire raw body, unknown fields included, into `matchedData` under the `''` key. PATCH /me checks for "at least one field" in a middleware after `validate` (`requireUpdateField`).
 
 `likes` is mounted on both `/posts` (like/unlike, ahead of `postsRouter`, whose `router.use(requireAuth)` would otherwise run first) and `/users` (the Likes tab).
 
