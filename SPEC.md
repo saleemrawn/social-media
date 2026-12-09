@@ -408,6 +408,8 @@ Base path is `/api`. JSON in and out.
 - `likeCount` counts likes from users the viewer can see. `replyCount` counts replies that aren't deleted and whose author the viewer can see.
 - A tombstone has `deleted: true` and `content: ""`.
 
+**LikeResponse**: `{ likeCount, likedByMe }`, the post's like state after a like or unlike, counted the same way as in PostDTO.
+
 **UnavailablePost**: `{ id, parentId, unavailable: true }`. It stands in for a post the viewer can't see inside a thread (5.1), without revealing its author or content. **ThreadPost** is `PostDTO | UnavailablePost`.
 
 **UserSummary**: `{ id, username, displayName, avatarUrl, isPrivate }`.
@@ -454,7 +456,7 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | GET `/users/:username`                    | Profile                                                                                                                                                  |
 | GET `/users/:username/posts`              | live top-level posts, newest first                                                                                                                       |
 | GET `/users/:username/replies`            | live replies, newest first, as `UserReply` (with parent context)                                                                                         |
-| GET `/users/:username/likes`              | posts the user liked, newest like first                                                                                                                  |
+| GET `/users/:username/likes`              | live posts the user liked, by authors the viewer can see, as PostDTO; newest like first                                                                  |
 | GET `/users/:username/followers`          | UserSummary list, newest follow first                                                                                                                    |
 | GET `/users/:username/following`          | UserSummary list, newest follow first                                                                                                                    |
 | POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }`, idempotent; `403` for yourself _(verified only)_                                            |
@@ -468,8 +470,8 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 | GET `/posts/:id/replies`                  | direct replies (`ThreadPost`), oldest first                                                                                                              |
 | PATCH `/posts/:id`                        | `{ content }` (author only) _(verified only)_                                                                                                            |
 | DELETE `/posts/:id`                       | soft delete (author only)                                                                                                                                |
-| POST `/posts/:id/like`                    | like (idempotent) _(verified only)_                                                                                                                      |
-| DELETE `/posts/:id/like`                  | unlike (idempotent)                                                                                                                                      |
+| POST `/posts/:id/like`                    | like (idempotent) → LikeResponse; `404` unless the post is live and visible _(verified only)_                                                            |
+| DELETE `/posts/:id/like`                  | unlike (idempotent) → LikeResponse; `404` unless the post is live and visible                                                                            |
 | **Notifications**                         |                                                                                                                                                          |
 | GET `/notifications`                      | newest first: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`; `post` is set for `LIKE` (the liked post) and `REPLY` (the reply)     |
 | GET `/notifications/unread-count`         | `{ count }` of unread notifications, counted over the same set the list shows                                                                            |
