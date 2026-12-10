@@ -26,11 +26,6 @@ export function fetchablePostWhere(viewerId: string): Prisma.PostWhereInput {
   return { author: visibleUserWhere(viewerId), ...SHOWN_IN_THREAD_WHERE };
 }
 
-/** Live posts by a visible author: the only ones that can be replied to or edited. */
-export function livePostWhere(viewerId: string): Prisma.PostWhereInput {
-  return { author: visibleUserWhere(viewerId), deletedAt: null };
-}
-
 export function postNotFound(): AppError {
   return new AppError('NOT_FOUND', 'Post not found');
 }

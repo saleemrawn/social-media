@@ -1,4 +1,4 @@
-export { emitToUser, isUserConnected } from './emit.js';
+export { emitToPostSubscribers, emitToUser, isUserConnected, publishSafely } from './emit.js';
 export {
   attachRealtime,
   closeRealtime,

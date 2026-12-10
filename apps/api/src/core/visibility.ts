@@ -87,3 +87,11 @@ export function blockBetweenWhere(userId: string, otherId: string): Prisma.Block
     ],
   };
 }
+
+/**
+ * Live posts by an author whose content `viewerId` can see: the only posts that can be liked,
+ * replied to, edited or subscribed to.
+ */
+export function livePostWhere(viewerId: string): Prisma.PostWhereInput {
+  return { author: visibleUserWhere(viewerId), deletedAt: null };
+}

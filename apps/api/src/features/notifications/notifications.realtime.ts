@@ -1,5 +1,5 @@
 import { REALTIME_EVENTS } from '@odin/shared';
-import { emitToUser, isUserConnected } from '../../core/realtime/index.js';
+import { emitToUser, isUserConnected, publishSafely } from '../../core/realtime/index.js';
 import type { CreatedNotification } from './notifications.events.js';
 import { countUnread, findShownNotification } from './notifications.queries.js';
 
@@ -30,14 +30,6 @@ function idsByRecipient(created: readonly CreatedNotification[]): Map<string, st
   }, new Map<string, string[]>());
 }
 
-async function logFailure(action: string, push: Promise<void>): Promise<void> {
-  try {
-    await push;
-  } catch (error) {
-    console.error(`[realtime] ${action} failed`, error);
-  }
-}
-
 /**
  * Pushes `notification:new` and `notification:unread_count` for what `createNotification`
  * returned. Nulls (skipped notifications) are ignored, and recipients with no socket open cost no
@@ -50,12 +42,12 @@ export async function publishNotifications(
   const groups = idsByRecipient(stored);
   for (const [recipientId, ids] of groups) {
     if (!isUserConnected(recipientId)) continue;
-    await logFailure(`notification push to ${recipientId}`, pushToRecipient(recipientId, ids));
+    await publishSafely(`notification push to ${recipientId}`, pushToRecipient(recipientId, ids));
   }
 }
 
 /** Pushes `notification:unread_count` to `userId`, e.g. after a mark-read. */
 export async function publishUnreadCount(userId: string): Promise<void> {
   if (!isUserConnected(userId)) return;
-  await logFailure(`unread count push to ${userId}`, pushUnreadCount(userId));
+  await publishSafely(`unread count push to ${userId}`, pushUnreadCount(userId));
 }

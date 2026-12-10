@@ -3,7 +3,7 @@ import { REALTIME_EVENTS } from '@odin/shared';
 import jwt from 'jsonwebtoken';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { accessTokenFor } from '../../../test/auth.js';
-import { createUser } from '../../../test/factories.js';
+import { createPost, createUser } from '../../../test/factories.js';
 import {
   clientSocket,
   collectEvents,
@@ -12,11 +12,18 @@ import {
   disconnectClients,
   nextEvent,
   startTestServer,
+  subscribe,
   type TestServer,
 } from '../../../test/socket.js';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
-import { closeRealtime, emitToUser, isUserConnected } from './index.js';
+import {
+  closeRealtime,
+  emitToPostSubscribers,
+  emitToUser,
+  isUserConnected,
+  publishSafely,
+} from './index.js';
 
 const UNKNOWN_USER_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -154,5 +161,97 @@ describe('user rooms', () => {
     expect(() =>
       emitToUser(user.id, REALTIME_EVENTS.NOTIFICATION_UNREAD_COUNT, { count: 1 }),
     ).not.toThrow();
+  });
+});
+
+describe('post rooms', () => {
+  const { POST_LIKE_COUNT } = REALTIME_EVENTS;
+
+  test('emitToPostSubscribers sends each subscribed user their own payload', async () => {
+    const [alice, bob, carol] = await Promise.all([createUser(), createUser(), createUser()]);
+    const post = await createPost(alice.id);
+    const aliceTab1 = await connectAs(testServer.url, alice);
+    const aliceTab2 = await connectAs(testServer.url, alice);
+    const bobSocket = await connectAs(testServer.url, bob);
+    const carolSocket = await connectAs(testServer.url, carol);
+    await Promise.all(
+      [aliceTab1, aliceTab2, bobSocket].map((socket) => subscribe(socket, [post.id])),
+    );
+    const carolEvents = collectEvents(carolSocket, POST_LIKE_COUNT);
+    const tab1Event = nextEvent(aliceTab1, POST_LIKE_COUNT);
+    const tab2Event = nextEvent(aliceTab2, POST_LIKE_COUNT);
+    const bobEvent = nextEvent(bobSocket, POST_LIKE_COUNT);
+    const counts = new Map([
+      [alice.id, 1],
+      [bob.id, 2],
+    ]);
+
+    await emitToPostSubscribers(post.id, POST_LIKE_COUNT, (userId) =>
+      Promise.resolve({ postId: post.id, likeCount: counts.get(userId) ?? -1 }),
+    );
+
+    await expect(tab1Event).resolves.toEqual({ postId: post.id, likeCount: 1 });
+    await expect(tab2Event).resolves.toEqual({ postId: post.id, likeCount: 1 });
+    await expect(bobEvent).resolves.toEqual({ postId: post.id, likeCount: 2 });
+    // Carol isn't subscribed: her only event is the one sent to her user room afterwards.
+    const carolMarker = nextEvent(carolSocket, POST_LIKE_COUNT);
+    emitToUser(carol.id, POST_LIKE_COUNT, { postId: post.id, likeCount: 0 });
+    await carolMarker;
+    expect(carolEvents).toEqual([{ postId: post.id, likeCount: 0 }]);
+  });
+
+  test('a null payload or a failed one sends that user nothing, and others still get theirs', async () => {
+    const [alice, bob, carol] = await Promise.all([createUser(), createUser(), createUser()]);
+    const post = await createPost(alice.id);
+    const [aliceSocket, bobSocket, carolSocket] = await Promise.all([
+      connectAs(testServer.url, alice),
+      connectAs(testServer.url, bob),
+      connectAs(testServer.url, carol),
+    ]);
+    await Promise.all(
+      [aliceSocket, bobSocket, carolSocket].map((socket) => subscribe(socket, [post.id])),
+    );
+    const bobEvents = collectEvents(bobSocket, POST_LIKE_COUNT);
+    const carolEvents = collectEvents(carolSocket, POST_LIKE_COUNT);
+    const aliceEvent = nextEvent(aliceSocket, POST_LIKE_COUNT);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await emitToPostSubscribers(post.id, POST_LIKE_COUNT, (userId) => {
+      if (userId === bob.id) return Promise.resolve(null);
+      if (userId === carol.id) return Promise.reject(new Error('query failed'));
+      return Promise.resolve({ postId: post.id, likeCount: 5 });
+    });
+
+    await expect(aliceEvent).resolves.toEqual({ postId: post.id, likeCount: 5 });
+    expect(console.error).toHaveBeenCalledTimes(1);
+    const markers = [
+      nextEvent(bobSocket, POST_LIKE_COUNT),
+      nextEvent(carolSocket, POST_LIKE_COUNT),
+    ];
+    emitToUser(bob.id, POST_LIKE_COUNT, { postId: post.id, likeCount: 0 });
+    emitToUser(carol.id, POST_LIKE_COUNT, { postId: post.id, likeCount: 0 });
+    await Promise.all(markers);
+    expect(bobEvents).toEqual([{ postId: post.id, likeCount: 0 }]);
+    expect(carolEvents).toEqual([{ postId: post.id, likeCount: 0 }]);
+  });
+
+  test('emitToPostSubscribers is a no-op once realtime is closed', async () => {
+    const payloadFor = vi.fn(() => Promise.resolve({ postId: 'x', likeCount: 1 }));
+    await closeRealtime();
+
+    await emitToPostSubscribers('x', POST_LIKE_COUNT, payloadFor);
+
+    expect(payloadFor).not.toHaveBeenCalled();
+  });
+});
+
+describe('publishSafely', () => {
+  test('logs a failed push instead of throwing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(publishSafely('test push', Promise.reject(new Error('boom')))).resolves.toBe(
+      undefined,
+    );
+    expect(console.error).toHaveBeenCalledWith('[realtime] test push failed', expect.any(Error));
   });
 });

@@ -1,4 +1,9 @@
-import type { ClientToServerEvents, ServerToClientEvents } from '@odin/shared';
+import {
+  REALTIME_EVENTS,
+  type ClientToServerEvents,
+  type PostSubscriptionAck,
+  type ServerToClientEvents,
+} from '@odin/shared';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io as connectClient, type Socket } from 'socket.io-client';
@@ -62,6 +67,18 @@ export function connectAs(url: string, user: { id: string }): Promise<ClientSock
 export function disconnectClients(): void {
   for (const socket of openClients) socket.disconnect();
   openClients.clear();
+}
+
+/** Sends `post:subscribe` and resolves with the server's acknowledgement. */
+export function subscribe(socket: ClientSocket, postIds: string[]): Promise<PostSubscriptionAck> {
+  return socket.timeout(EVENT_TIMEOUT_MS).emitWithAck(REALTIME_EVENTS.POST_SUBSCRIBE, { postIds });
+}
+
+/** Sends `post:unsubscribe` and resolves with the server's acknowledgement. */
+export function unsubscribe(socket: ClientSocket, postIds: string[]): Promise<PostSubscriptionAck> {
+  return socket
+    .timeout(EVENT_TIMEOUT_MS)
+    .emitWithAck(REALTIME_EVENTS.POST_UNSUBSCRIBE, { postIds });
 }
 
 /** Resolves with the payload of the next `event` on `socket`, or rejects after a timeout. */

@@ -7,7 +7,9 @@ import {
   publishNotifications,
   removeNotifications,
 } from '../notifications/index.js';
-import { livePostWhere, postNotFound } from './posts.queries.js';
+import { livePostWhere } from '../../core/visibility.js';
+import { postNotFound } from './posts.queries.js';
+import { publishNewPost } from './posts.realtime.js';
 
 interface ReplyTarget {
   parentId: string;
@@ -46,7 +48,10 @@ function ownLivePostWhere(viewerId: string, postId: string) {
   return { id: postId, authorId: viewerId, deletedAt: null };
 }
 
-/** A reply notifies the parent's author (spec 5.7), in the same transaction as the post. */
+/**
+ * A reply notifies the parent's author (spec 5.7), in the same transaction as the post. A
+ * top-level post is pushed to the author's followers' feeds once it commits (spec section 8).
+ */
 export async function createPost(viewerId: string, input: CreatePostRequest): Promise<PostDTO> {
   const target = input.parentId ? await replyTargetFor(viewerId, input.parentId) : null;
   const { post, notification } = await prisma.$transaction(async (tx) => {
@@ -70,6 +75,7 @@ export async function createPost(viewerId: string, input: CreatePostRequest): Pr
     return { post: created, notification: reply };
   });
   await publishNotifications([notification]);
+  if (!target) await publishNewPost({ id: post.id, authorId: viewerId });
   return toPostDTO(post);
 }
 

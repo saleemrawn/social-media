@@ -2,6 +2,8 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@odin/shared';
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { authenticateSocket } from './auth.js';
+import { userRoom } from './rooms.js';
+import { registerPostSubscriptions } from './subscriptions.js';
 
 /** What the handshake stores on each socket. */
 export interface SocketData {
@@ -26,11 +28,6 @@ export type RealtimeSocket = Socket<
 /** One process, one socket.io server (spec section 8: no Redis adapter in v1). */
 let realtime: RealtimeServer | null = null;
 
-/** The room for every socket of one user. */
-export function userRoom(userId: string): string {
-  return `user:${userId}`;
-}
-
 /** The attached server, or null when there is none (as in the REST-only tests). */
 export function getRealtime(): RealtimeServer | null {
   return realtime;
@@ -38,13 +35,14 @@ export function getRealtime(): RealtimeServer | null {
 
 /**
  * Attaches socket.io to the HTTP server that also serves Express (spec section 8). Every
- * connection is authenticated in the handshake and joins its user's room.
+ * connection is authenticated in the handshake, joins its user's room and can subscribe to posts.
  */
 export function attachRealtime(httpServer: HttpServer): RealtimeServer {
   const io: RealtimeServer = new Server(httpServer, { serveClient: false });
   io.use(authenticateSocket);
   io.on('connection', (socket) => {
     void socket.join(userRoom(socket.data.userId));
+    registerPostSubscriptions(socket);
   });
   realtime = io;
   return io;
