@@ -502,11 +502,18 @@ Static files: `GET /uploads/avatars/:file`.
   - `notification:new` `{ notification }` goes to `user:{recipientId}` when a notification is created. `notification` is the NotificationDTO as the recipient's list shows it (`post.likedByMe` is the recipient's). A notification the list would hide (5.7) is not sent.
   - `notification:unread_count` `{ count }` goes to `user:{id}` after a new notification or a mark-read.
   - Nothing is sent when a notification is removed (an undone action) or retyped (an accepted request's `FOLLOW_REQUEST` becoming a `FOLLOW`). The client picks up the change on its next fetch.
-  - `feed:new_post` `{ postId, authorId }` goes to `user:{followerId}` for each follower when a top-level post is created. The client increments the "N new posts" banner, and clicking it refetches the feed from the top.
-  - `post:like_count` `{ postId, likeCount }` goes to room `post:{id}` after a like or unlike.
-- **Client → server events:** `post:subscribe` `{ postIds: string[] }` and `post:unsubscribe` `{ postIds }`.
-  - The client subscribes to the posts currently rendered (max 100 per socket).
-  - The server joins only the rooms for posts that are visible to that user.
+  - `feed:new_post` `{ postId, authorId }` goes to `user:{followerId}` for each follower when a top-level post is created. Replies send nothing, and neither does the author's own post to the author. The client increments the "N new posts" banner, and clicking it refetches the feed from the top.
+  - `post:like_count` `{ postId, likeCount }` goes to the sockets in room `post:{id}` after a like or unlike that changed something. A repeated like or unlike sends nothing.
+    - `likeCount` depends on the viewer (section 7), so each subscribed user gets their own count, counted as REST counts it.
+    - A subscriber who can no longer see the post (blocked, unfollowed or deactivated since subscribing, or the post was deleted) gets nothing.
+- **Client → server events:** `post:subscribe` `{ postIds: string[] }` and `post:unsubscribe` `{ postIds }`, each with an acknowledgement callback.
+  - `postIds` holds 1–100 UUIDs; repeated ids are ignored.
+  - The client subscribes to the posts currently rendered, at most 100 per socket, and unsubscribes from posts it stops showing.
+  - The server joins only the rooms for live posts the user can see (5.1). Deleted posts, hidden posts and unknown ids are skipped without an error.
+  - The ack of `post:subscribe` is `{ postIds }`, the posts now subscribed. The ack of `post:unsubscribe` is `{ postIds }`, the posts left.
+  - A refused request gets the error envelope `{ error: { code, message } }`, and nothing changes:
+    - `VALIDATION_ERROR` for a malformed payload, or for a subscribe that would leave the socket in more than 100 post rooms;
+    - `INTERNAL_ERROR` for a server fault.
 - Emits happen in the service layer after the DB transaction commits. A failed emit is logged and never fails the request, since the action has already committed.
 - Single process: no Redis adapter in v1.
 
