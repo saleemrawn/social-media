@@ -277,7 +277,7 @@ A user can like any post visible to them, once per post. They can unlike. The po
 - **Email change:** requires the current password. The new address takes effect only once it is verified (5.10).
 - **Password change:** requires the current password; the new one follows the normal password rules (8 characters to 72 bytes) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. It also invalidates any outstanding reset tokens (5.9).
 - **Blocked users:** a list with unblock buttons.
-- **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt` and revokes all refresh tokens. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged.
+- **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt`, revokes all refresh tokens and returns `204`. Once it commits, the user's open sockets are disconnected (section 8), and their access token gets `401` from then on. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged. The refresh cookie can't be cleared from `/me` (its path is `/api/auth`), but it no longer works, so the client's next refresh gets a `401` and clears it.
 - **Reactivation:** a deactivated account can only be restored through the reactivation form or a password reset (5.9), never through a normal login.
   - Logging in to a deactivated account with correct credentials does not sign the user in. It returns `403` with code `ACCOUNT_DEACTIVATED`, and the client redirects to `/reactivate`. With wrong credentials, the usual `401` is returned, so the response doesn't reveal whether the account is deactivated.
   - The `/reactivate` page asks for the **email address**, the **current password**, and a **new password** with a confirmation field. If the user logged in with their email, it is prefilled.
@@ -289,8 +289,8 @@ A user can like any post visible to them, once per post. They can unlike. The po
     4. revokes any leftover refresh tokens and outstanding reset tokens;
     5. issues tokens as a normal login does.
   - Errors:
-    - Wrong email or password → `401`, with the same generic message as login.
-    - The account isn't deactivated → `401` with that same message, so the response can't be used to check which accounts are deactivated.
+    - Wrong email or password → `401`, with the same generic message as login. The email is only checked for presence, so a malformed one also gets this `401`. The password is checked even for an unknown email, so response time doesn't reveal which accounts exist.
+    - The account isn't deactivated → `401` with that same message, so the response can't be used to check which accounts are deactivated. A reactivation that loses a race with another one (or with a password reset) gets this `401` too.
     - The new password fails validation → `400 VALIDATION_ERROR`.
   - The page has a "Back to login" link to cancel.
 
@@ -460,7 +460,7 @@ The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/foll
 | POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                |
 | DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                    |
 | PATCH `/me/password`                      | `{ newPassword, currentPassword }` → `{ accessToken, user }` + new refresh cookie; every earlier refresh token is revoked (see 5.8)                      |
-| POST `/me/deactivate`                     | `{ currentPassword }`                                                                                                                                    |
+| POST `/me/deactivate`                     | `{ currentPassword }` → `204`; revokes every refresh token and disconnects the user's sockets (see 5.8)                                                  |
 | GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                |
 | POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                         |
 | DELETE `/me/follow-requests/:userId`      | reject → `204`, idempotent; `400` for a non-UUID id                                                                                                      |
@@ -497,6 +497,7 @@ Static files: `GET /uploads/avatars/:file`.
 
 - **Connection:** the server shares the HTTP server with Express. The handshake carries `auth: { token: accessToken }`, which is verified on connect. Each socket joins room `user:{id}`.
   - On access-token refresh, the client reconnects with the new token.
+  - Deactivating an account (5.8) disconnects that user's open sockets; the client gets `io server disconnect` and doesn't reconnect on its own.
   - A missing, invalid or expired token, or a deactivated user, makes the connection fail: the client's `connect_error` has `message: "UNAUTHORIZED"` and `data: { code: "UNAUTHORIZED", message }`. The client then refreshes and retries. A server fault during the handshake fails the same way with `INTERNAL_ERROR`.
   - Unverified users can connect (5.10).
 - **Server → client events:**
