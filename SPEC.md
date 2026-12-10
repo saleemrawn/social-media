@@ -589,8 +589,15 @@ Reserved usernames (blocked at registration): `login, register, reactivate, forg
 
 Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
-- `shared/api/client.ts`: a fetch wrapper that attaches the bearer token, parses the error envelope into a typed `ApiError`, and does single-flight refresh-and-retry on 401.
-- `features/auth/AuthContext`: in-memory access token and current user. It handles bootstrap via `/auth/refresh` and exposes login, logout and register.
+- `shared/api/`:
+  - `session.ts`: the in-memory session store (`{ accessToken, user }`, never persisted), with `getSession`, `setSession` and `subscribe`. Whatever issues a session (login, register, refresh, and later a password change) calls `setSession`.
+  - `client.ts`: a fetch wrapper (`api.get/post/patch/put/delete`) that attaches the bearer token and parses the error envelope into a typed `ApiError` (with `retryAfterSeconds` from `Retry-After`). A fetch that gets no response throws `NetworkError`.
+  - On a 401 the client retries once: with a token another request refreshed meanwhile, otherwise after `refreshSession()`. A failed refresh, or a second 401, clears the session. The auth endpoints opt out (`retryOnUnauthorized: false`), since their 401 means bad credentials.
+  - `refreshSession()` never overlaps, because rotation revokes a token family presented twice (section 6). Concurrent calls (and StrictMode's double effect) share one request. Tabs are serialized with the Web Locks API (`odin:refresh`), so a waiting tab sends the cookie the first one rotated.
+- `features/auth`: `AuthProvider` mirrors the session store (`useSyncExternalStore`) and restores the session on boot with `/auth/refresh`. `useAuth()` exposes `status` (`loading | authenticated | anonymous`), `user`, `login`, `register` and `logout`. Logout always clears the session locally and shows a toast if the request failed.
+  - `RequireAuth` guards the app: an anonymous visitor goes to `/login` with `state.from`, and returns there after signing in (in-app paths only). `PublicOnlyRoute` sends a signed-in user away from the auth pages.
+  - Sign-in errors: a 401 shows "Incorrect email/username or password" above the form. `ACCOUNT_DEACTIVATED` shows an inline message until B3 redirects to `/reactivate`.
+- AppLayout: the sidebar ends in an account block (avatar, display name, `@username`, Log out). Below `md`, a top bar holds the brand and Log out. Profile (`/{username}`) is a nav item.
 - `shared/realtime/SocketContext`: one socket per session. It reconnects on token change and exposes `subscribe`/`unsubscribe` hooks.
 - Hooks:
   - `usePaginatedList(fetcher)` handles cursor paging, infinite scroll with IntersectionObserver, and loading/error states.
@@ -603,7 +610,8 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email".
   - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
   - Settings → Account shows the email's status: a "Verified" badge, or "Unverified · Resend". A pending change shows "Pending: {pendingEmail}" with Resend and Cancel.
-- Forms validate on the client with the small validator functions in `packages/shared` (e.g. `validateUsername`, `validatePassword`), which use the same constants as the API. Server `VALIDATION_ERROR` details are mapped back onto form fields, because the server stays the source of truth.
+- Forms validate on the client with the small validator functions in `packages/shared` (e.g. `validateUsername`, `validatePassword`), which use the same constants as the API. Server `VALIDATION_ERROR` and `CONFLICT` details are mapped back onto form fields, because the server stays the source of truth.
+  - `shared/hooks/useForm` holds the values, the field errors (it focuses the first invalid field), a form-level error and the submitting flag. Other failures go to `notify.fromApiError`. Fields use `shared/ui/TextField`, whose error or hint is its `aria-describedby`.
 - Layout: responsive Tailwind.
   - Desktop has a left nav sidebar and a center column.
   - Mobile has a bottom tab bar.
@@ -645,7 +653,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
 - One `<Toaster />` (`shared/ui/Toaster.tsx`) is mounted in `app/` providers. Position: `top-center` on every screen size; below 600px sonner spans the full width. `theme="system"` follows dark mode.
 - A small wrapper, `shared/ui/toast.ts`, exposes `notify.success`, `notify.error` and `notify.fromApiError(err)` (added with the API client in B2, since it needs `ApiError`).
-  - `fromApiError` maps error codes to friendly messages. For `RATE_LIMITED` it shows "Slow down — try again in N s", using `Retry-After`. For `EMAIL_NOT_VERIFIED` it shows "Verify your email to do that".
+  - `fromApiError` maps error codes to friendly messages. For `RATE_LIMITED` it shows "Slow down — try again in N s", using `Retry-After`. For `EMAIL_NOT_VERIFIED` it shows "Verify your email address for full access". A `NetworkError` shows "Can't reach the server. Check your connection."; any other `ApiError` shows its message.
   - Features call the wrapper rather than importing `sonner` directly, which keeps styling and messages consistent.
 - **Use toasts for:**
   - Success confirmations: post published, post updated, post deleted, settings or profile saved, avatar updated, password changed, password reset, account deactivated or reactivated, email verified, verification email sent.
@@ -743,7 +751,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - rate limits (a sample)
   - avatar upload validation
 - **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
-- **Web:** Vitest + React Testing Library for the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, and the profile private-view state.
+- **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, and the profile private-view state.
 - **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`. Global setup migrates it and runs the seed script on every run. Flows:
   1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
   2. User B follows A → A posts → B sees the "new posts" banner and the post.
