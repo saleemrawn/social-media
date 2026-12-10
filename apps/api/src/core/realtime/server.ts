@@ -12,6 +12,13 @@ export interface SocketData {
 
 type ServerSideEvents = Record<string, never>;
 
+/**
+ * The largest message a client may send; a bigger one closes its connection. The biggest real
+ * payload, a `post:subscribe` of `POST_SUBSCRIPTIONS_MAX` ids, is about 4 KB. Matches the API's
+ * JSON body limit (socket.io's default is 1 MB).
+ */
+const MAX_SOCKET_MESSAGE_BYTES = 16 * 1024;
+
 export type RealtimeServer = Server<
   ClientToServerEvents,
   ServerToClientEvents,
@@ -38,7 +45,10 @@ export function getRealtime(): RealtimeServer | null {
  * connection is authenticated in the handshake, joins its user's room and can subscribe to posts.
  */
 export function attachRealtime(httpServer: HttpServer): RealtimeServer {
-  const io: RealtimeServer = new Server(httpServer, { serveClient: false });
+  const io: RealtimeServer = new Server(httpServer, {
+    serveClient: false,
+    maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES,
+  });
   io.use(authenticateSocket);
   io.on('connection', (socket) => {
     void socket.join(userRoom(socket.data.userId));

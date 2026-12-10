@@ -1,4 +1,5 @@
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
+import helmet from 'helmet';
 import { join } from 'node:path';
 import { config } from './core/config.js';
 import { errorHandler, notFoundHandler } from './core/middleware/errorHandler.js';
@@ -16,10 +17,19 @@ import { meRouter, usersRouter } from './features/users/index.js';
 const JSON_BODY_LIMIT = '16kb';
 /** Avatar file names are random and never reused, so browsers may cache them for good. */
 const AVATAR_CACHE_MAX_AGE = '1y';
+/** API responses are per-user and some carry access tokens: no browser or proxy may keep them. */
+const API_CACHE_CONTROL = 'no-store';
+
+const noStore: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', API_CACHE_CONTROL);
+  next();
+};
 
 /** Builds the Express app. Each feature's router is mounted on `api` as it is built. */
 export function createApp(): Express {
   const app = express();
+  // Security headers (spec section 12) on every response: API, avatars and errors alike.
+  app.use(helmet());
   app.disable('x-powered-by');
   // Behind a reverse proxy, req.ip (and so every IP rate limit key) comes from X-Forwarded-For.
   if (config.trustProxy > 0) app.set('trust proxy', config.trustProxy);
@@ -38,6 +48,7 @@ export function createApp(): Express {
   );
 
   const api = express.Router();
+  api.use(noStore);
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });

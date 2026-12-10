@@ -28,6 +28,8 @@ import {
 } from './index.js';
 
 const UNKNOWN_USER_ID = '00000000-0000-4000-8000-000000000000';
+/** Over the 16 KB socket message cap, and far under socket.io's 1 MB default. */
+const OVERSIZED_MESSAGE_CHARS = 32 * 1024;
 
 let testServer: TestServer;
 
@@ -120,6 +122,19 @@ describe('handshake', () => {
       data: { code: 'INTERNAL_ERROR' },
     });
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe('message size', () => {
+  test('closes a connection that sends a message over the size cap', async () => {
+    const socket = await connectAs(testServer.url, await createUser());
+    const closed = disconnection(socket);
+
+    // The server closes the connection before it could ever answer, so the ack is a no-op.
+    const oversized = { postIds: ['x'.repeat(OVERSIZED_MESSAGE_CHARS)] };
+    socket.emit(REALTIME_EVENTS.POST_SUBSCRIBE, oversized, () => undefined);
+
+    await expect(closed).resolves.toBe('transport close');
   });
 });
 

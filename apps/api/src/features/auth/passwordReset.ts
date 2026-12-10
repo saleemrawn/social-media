@@ -12,6 +12,7 @@ import {
   passwordResetEmail,
   sendMailSafely,
 } from '../../core/mail/index.js';
+import { disconnectUser } from '../../core/realtime/index.js';
 import { hashPassword } from './passwords.js';
 import { revokeAllRefreshTokens } from './refreshTokens.js';
 import { claimResetToken, findUsableResetToken, issueResetToken } from './resetTokens.js';
@@ -46,8 +47,8 @@ export async function requestPasswordReset(input: ForgotPasswordRequest): Promis
 }
 
 /**
- * POST /auth/reset-password (spec 5.9): sets the new password, signs the account out everywhere,
- * reactivates it if deactivated and verifies its email if unverified, then emails a notice.
+ * POST /auth/reset-password (spec 5.9): sets the new password, signs the account out everywhere
+ * (refresh tokens and open sockets), reactivates it if deactivated and verifies its email if unverified, then emails a notice.
  * The token is checked before the slow bcrypt hash, so a bad link costs no hashing.
  */
 export async function resetPassword(input: ResetPasswordRequest): Promise<void> {
@@ -72,6 +73,8 @@ export async function resetPassword(input: ResetPasswordRequest): Promise<void> 
     return updated;
   });
 
+  // Signing out everywhere includes open sockets: the handshake only checks auth on connect.
+  disconnectUser(userId);
   void sendMailSafely(
     'password changed',
     passwordChangedEmail({ to: user.email, username: user.username }),

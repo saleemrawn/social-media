@@ -11,6 +11,7 @@ import { signAccessToken } from '../../core/accessToken.js';
 import { isUniqueViolation, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import type { AuthUser } from '../../core/passport.js';
+import { disconnectUser } from '../../core/realtime/index.js';
 import { CURRENT_USER_SELECT, toCurrentUser, type CurrentUserSource } from '../../core/userDto.js';
 import { assertCurrentPassword } from './currentPassword.js';
 import { checkPassword, hashPassword } from './passwords.js';
@@ -140,7 +141,8 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
 
 /**
  * PATCH /me/password (spec 5.8). The refresh cookie never reaches /me, so the caller's own session
- * can't be told apart: every refresh token is revoked and the caller gets a new session instead.
+ * can't be told apart: every refresh token is revoked, open sockets are closed after commit, and
+ * the caller gets a new session instead.
  */
 export async function changePassword(
   user: AuthUser,
@@ -155,6 +157,8 @@ export async function changePassword(
     await deleteResetTokens(tx, user.id);
     return issueRefreshToken(tx, user.id);
   });
+  // Every session ends, open sockets included. The caller reconnects with the new access token.
+  disconnectUser(user.id);
   return session(user, refreshToken.token);
 }
 

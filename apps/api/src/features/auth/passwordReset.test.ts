@@ -11,9 +11,16 @@ import request from 'supertest';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { TEST_PASSWORD, createResetToken, createUser } from '../../../test/factories.js';
 import { resetTokenFrom, sentMail } from '../../../test/mail.js';
+import {
+  connectAs,
+  disconnectClients,
+  disconnection,
+  startTestServer,
+} from '../../../test/socket.js';
 import { createApp } from '../../app.js';
 import { config } from '../../core/config.js';
 import { prisma } from '../../core/db.js';
+import { isUserConnected } from '../../core/realtime/index.js';
 import type { User } from '../../generated/prisma/client.js';
 import { hashOpaqueToken } from './opaqueToken.js';
 import { issueRefreshToken } from './refreshTokens.js';
@@ -265,6 +272,29 @@ describe('POST /api/auth/reset-password', () => {
 
     const live = await prisma.refreshToken.count({ where: { userId: user.id, revokedAt: null } });
     expect(live).toBe(0);
+  });
+
+  test('disconnects the user’s open sockets and leaves other users connected', async () => {
+    const testServer = await startTestServer();
+    try {
+      const [user, other] = await Promise.all([createUser(), createUser()]);
+      const token = await requestResetToken(user);
+      const userSocket = await connectAs(testServer.url, user);
+      const otherSocket = await connectAs(testServer.url, other);
+      const closed = disconnection(userSocket);
+
+      const res = await request(testServer.server)
+        .post('/api/auth/reset-password')
+        .send({ token, newPassword: NEW_PASSWORD });
+
+      expect(res.status).toBe(204);
+      await expect(closed).resolves.toBe('io server disconnect');
+      expect(otherSocket.connected).toBe(true);
+      expect(isUserConnected(other.id)).toBe(true);
+    } finally {
+      disconnectClients();
+      await testServer.close();
+    }
   });
 
   test('reactivates a deactivated account', async () => {
