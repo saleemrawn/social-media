@@ -26,7 +26,7 @@ Images in posts, reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-conte
 | Backend              | Express 5, Prisma ORM, PostgreSQL 16 (local install), socket.io                                                                                                                                                                                                                                                                          |
 | Frontend             | React 19 + Vite, React Router, Tailwind CSS, plain `fetch` via a small API client, socket.io-client                                                                                                                                                                                                                                      |
 | Icons                | Lucide ([lucide.dev](https://lucide.dev)) via `lucide-react`                                                                                                                                                                                                                                                                             |
-| Toasts               | `react-hot-toast`                                                                                                                                                                                                                                                                                                                        |
+| Toasts               | `sonner`                                                                                                                                                                                                                                                                                                                                 |
 | Validation           | express-validator on the API. Shared constants and hand-written TS types live in `packages/shared`, and the frontend runs simple form checks built from the same constants.                                                                                                                                                              |
 | Auth                 | Passport (`passport`, no sessions): `passport-local` for login and `passport-jwt` for bearer access tokens. bcrypt password hashing (`bcrypt` package, cost factor 12), `jsonwebtoken` to sign access JWTs                                                                                                                               |
 | Uploads              | multer (in-memory) + sharp; files on local disk                                                                                                                                                                                                                                                                                          |
@@ -118,6 +118,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 - `components/`, `hooks/` and `pages/` hold the feature's UI and logic.
 - Tests are co-located as `*.test.tsx`.
 - `index.ts` is the public API: the pages for the router and the components other features use (e.g. `PostCard`).
+- Imports use the `@/` alias for `src/` and no file extensions (Vite, `moduleResolution: Bundler`). Another feature is imported as `@/features/<name>`; imports inside a feature stay relative.
 
 **Dependency rules** (enforced with ESLint `no-restricted-imports`):
 
@@ -127,7 +128,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 
 Root scripts:
 
-- `dev` runs api + web concurrently.
+- `dev` runs api + web concurrently (`dev:api` / `dev:web` run one).
 - `build`, `test`, `test:e2e`, `db:migrate`, `db:seed`, `typecheck`.
 - `lint` runs `eslint .`.
 - `format` runs `prettier --write .`.
@@ -640,12 +641,12 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 | Loading                     | `LoaderCircle` (animated spin) |
 | "New posts" banner          | `ArrowUp`                      |
 
-### Toasts (react-hot-toast)
+### Toasts (sonner)
 
-- One `<Toaster />` is mounted in `app/` providers. Position: `bottom-center` on mobile and `bottom-right` on desktop. Styling uses Tailwind classes and follows dark mode.
-- A small wrapper, `shared/ui/toast.ts`, exposes `notify.success`, `notify.error` and `notify.fromApiError(err)`.
+- One `<Toaster />` (`shared/ui/Toaster.tsx`) is mounted in `app/` providers. Position: `top-center` on every screen size; below 600px sonner spans the full width. `theme="system"` follows dark mode.
+- A small wrapper, `shared/ui/toast.ts`, exposes `notify.success`, `notify.error` and `notify.fromApiError(err)` (added with the API client in B2, since it needs `ApiError`).
   - `fromApiError` maps error codes to friendly messages. For `RATE_LIMITED` it shows "Slow down — try again in N s", using `Retry-After`. For `EMAIL_NOT_VERIFIED` it shows "Verify your email to do that".
-  - Features call the wrapper rather than importing `react-hot-toast` directly, which keeps styling and messages consistent.
+  - Features call the wrapper rather than importing `sonner` directly, which keeps styling and messages consistent.
 - **Use toasts for:**
   - Success confirmations: post published, post updated, post deleted, settings or profile saved, avatar updated, password changed, password reset, account deactivated or reactivated, email verified, verification email sent.
   - Failures of background or optimistic actions: a like, follow, block or post action that failed and was rolled back.
@@ -686,7 +687,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
 `.env` keys:
 
-- `DATABASE_URL`, `DATABASE_URL_TEST`
+- `DATABASE_URL`, `DATABASE_URL_TEST`, `DATABASE_URL_E2E` (Playwright only, section 14)
 - `JWT_ACCESS_SECRET`
 - `ACCESS_TOKEN_TTL=15m`, `REFRESH_TOKEN_TTL_DAYS=30`
 - `UPLOAD_DIR=./uploads`
@@ -743,7 +744,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - avatar upload validation
 - **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
 - **Web:** Vitest + React Testing Library for the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, and the profile private-view state.
-- **E2E (Playwright):** runs against the dev servers with a seeded test DB:
+- **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`. Global setup migrates it and runs the seed script on every run. Flows:
   1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
   2. User B follows A → A posts → B sees the "new posts" banner and the post.
   3. B likes and replies → A gets live notifications.
@@ -844,7 +845,7 @@ Each Playwright flow (section 14) is written in the step that makes it possible,
   - `AppLayout` (sidebar / bottom tabs);
   - the basic `shared/ui` components (Icon, Button, Avatar, Spinner, Modal, Tabs);
   - the `notify` toast wrapper;
-  - the Playwright config, against the dev servers and a seeded test DB.
+  - the Playwright config, against the dev servers and a seeded test DB (`DATABASE_URL_E2E`), with a smoke spec.
 - **B2. Session:** `shared/api/client` (refresh-and-retry), `AuthContext`, and the login and register pages, with logout.
 - **B3. Account recovery:** the reactivate, forgot-password and reset-password pages. E2E flows 6 and 7.
 - **B4. Email verification:** the verify-email page and `VerifyEmailBanner`.

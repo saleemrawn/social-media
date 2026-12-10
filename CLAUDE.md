@@ -6,16 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
 
-Current state: Phase A (API) is in progress. Build steps A1–A15 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking, realtime connection + notifications, realtime feed + posts, username + password change, deactivate + reactivate, mail + password reset, email verification), and so are A15b (email change), A16 (rate limiting) and A17 (hardening: helmet and a security review). Phase A is complete. Phase B (`apps/web`) is next and doesn't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in.
+Current state: Phase B (web) is in progress. Phase A is complete: build steps A1–A15 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking, realtime connection + notifications, realtime feed + posts, username + password change, deactivate + reactivate, mail + password reset, email verification), and so are A15b (email change), A16 (rate limiting) and A17 (hardening: helmet and a security review). In Phase B, B1 (scaffold) is done; B2 (session) is next. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in.
 
 ## Commands
 
-Run from the repo root (npm workspaces: `@odin/api`, `@odin/shared`):
+Run from the repo root (npm workspaces: `@odin/api`, `@odin/web`, `@odin/shared`):
 
 ```sh
-npm run dev            # API in watch mode (tsx)
+npm run dev            # API (tsx watch, :3000) + web (Vite, :5173) via concurrently; dev:api / dev:web run one
 npm test               # all workspaces (Vitest)
 npm run test:coverage  # enforces 80% lines/functions/branches/statements per workspace
+npm run test:e2e       # Playwright (e2e/), own servers on :3100/:5174 and the odin_e2e DB
 npm run typecheck
 npm run lint           # eslint . (type-checked rules, one root config)
 npm run format         # / format:check (Prettier)
@@ -33,13 +34,13 @@ cd apps/api && npx vitest run -t "returns 404 when"
 
 After changing `prisma/schema.prisma`, run `npm run db:generate --workspace=@odin/api`. The client is generated into `apps/api/src/generated/prisma` (gitignored) and typecheck, lint and tests all need it.
 
-Setup: copy `apps/api/.env.example` to `apps/api/.env`. The API tests need `DATABASE_URL_TEST`, a separate database.
+Setup: copy `apps/api/.env.example` to `apps/api/.env`. The API tests need `DATABASE_URL_TEST`, a separate database, and the E2E suite needs `DATABASE_URL_E2E`, a third one (run `npx playwright install chromium` once).
 
 ## Architecture
 
 ### Workspaces and module resolution
 
-- ESM throughout, `module: NodeNext`: relative imports **must** end in `.js`. `verbatimModuleSyntax` plus the `consistent-type-imports` lint rule mean type-only imports use `import type`.
+- ESM throughout. The API and shared use `module: NodeNext`, so their relative imports **must** end in `.js`; `apps/web` and `e2e/` use `moduleResolution: Bundler` and extensionless imports. `verbatimModuleSyntax` plus the `consistent-type-imports` lint rule mean type-only imports use `import type`.
 - `packages/shared` holds constants (limits, regexes, enums), hand-written request/response types and pure validators, grouped by feature (`src/posts.ts`, `src/users.ts`, …), re-exported from `src/index.ts`. The API's express-validator chains and the future web form checks are both built from these constants, so change limits there and not in the apps.
 - The shared package exports a custom `@odin/source` condition that points at `src/index.ts`. `tsconfig.base.json` (`customConditions`), `tsx --conditions=@odin/source` (dev and seed) and a Vitest alias all use it, so the API consumes shared **source** with no build step. Only `npm run build` uses `dist/`.
 
@@ -97,12 +98,28 @@ Password reset (`POST /auth/forgot-password`, `POST /auth/reset-password`) is in
 
 Posts use soft delete. A deleted post with replies is a tombstone (`deleted: true`, empty content) and appears only in thread views. Invisible posts inside a thread become "unavailable" placeholders. The queries for this are in `posts.queries.ts` and `posts.thread.ts`.
 
+### Web layout (`apps/web/src`)
+
+Vite 8 + React 19 + React Router 8 (data mode: `createBrowserRouter` in `app/router.ts`, routes in `app/routes.tsx`) + Tailwind 4 (`@tailwindcss/vite`; `dark:` follows `prefers-color-scheme`). `vite.config.ts` is also the Vitest config (jsdom, `src/test/setup.ts`). It resolves `@odin/shared` through the `@odin/source` condition like the API, and proxies `/api`, `/uploads` and `/socket.io` to `API_PROXY_TARGET` (default `http://localhost:3000`). `tsconfig.json` only references `tsconfig.app.json` (src, DOM types) and `tsconfig.node.json` (vite.config.ts); `typecheck` is `tsc -b`.
+
+- `app/`: `App`, `Providers` (mounts the `Toaster`; B2 adds `AuthProvider`), the route table, `AppLayout` and `navItems.ts`. Pages not built yet render `PlaceholderPage`; each later step swaps in its feature's page.
+- `AppLayout` has one `<nav aria-label="Main">` that is a bottom tab bar below `md` and a sidebar from `md` (labels from `lg`), plus a skip link and `<main id="main">`.
+- `shared/ui/` (barrel `index.ts`): `Icon` (Lucide at 20px / stroke 1.5; decorative unless given a `label`), `Button`, `Avatar` (initials fallback), `Spinner`, `Modal` (native `<dialog>`; `isOpen` drives `showModal()`, `onClose` on Escape, backdrop and the close button; jsdom lacks `showModal`, so `test/setup.ts` stubs it), `Tabs` (controlled, WAI-ARIA keyboard pattern), `notify` and `Toaster` (sonner, top-center, `theme="system"`). Features call `notify`, never `sonner`.
+- `shared/utils/`: `classNames`, `getInitials`.
+- `test/renderRoute.tsx` renders the real route table in a memory router.
+- `@/` is `src/`. ESLint enforces the spec §3 rules for web: another feature only as `@/features/<name>` (its index), relative imports never leave a feature (`../` from a feature's root files, `../../` from its subfolders), and `shared/` never imports `features/` or `app/`.
+
+### E2E (`e2e/`)
+
+`e2e/playwright.config.ts` starts its own API (`:3100`, `DATABASE_URL=$DATABASE_URL_E2E`, `APP_URL` on `:5174`) and Vite (`:5174`, `API_PROXY_TARGET` on `:3100`), so a running `npm run dev` is never touched. `global-setup.ts` runs `prisma migrate deploy` and the seed against the E2E database on every run (top-level `webServer`s start before global setup, which is fine because the API queries nothing at startup). `env.ts` reads only `DATABASE_URL_E2E` from `apps/api/.env` (or the environment) and holds the ports and the seed password. One worker, since flows share the seeded database. Each flow of spec §14 is added in the step that makes it possible.
+
 ### Tests
 
 - API tests hit a real Postgres test DB. `test/global-setup.ts` runs `prisma migrate deploy` against `DATABASE_URL_TEST` once per run; `test/setup.ts` truncates every table and empties every rate limiter (`resetRateLimits`) before **each** test. Tests run with the real limits, so one test may send at most one limit's worth of requests to a route. `fileParallelism: false` is required because all files share one DB.
 - Tests point `UPLOAD_DIR` at a temp folder (`test/paths.ts`), which `global-setup.ts` empties once per run.
 - Helpers live in `apps/api/test/`: `factories.ts` (Faker defaults, low bcrypt cost, password `TEST_PASSWORD`; users are verified unless a test passes `emailVerifiedAt: null`; `createResetToken` / `createVerificationToken` insert token rows whose raw value is unknown, so a usable link must come through the API), `auth.ts` (`authHeader(user)` for a Bearer header), `rateLimit.ts` (`exhaust(n, send)`, `expectRateLimited(res)`; read limits from `config.rateLimits`, never hard-code them), `mail.ts` (`setup.ts` installs its capturing transport before every test; `sentMail()` returns what was sent, `resetTokenFrom(mail)` / `verificationTokenFrom(mail)` the token in a reset or verification link) and `socket.ts` (`startTestServer`, `connectAs`, `nextEvent`, `collectEvents`; `subscribe`/`unsubscribe`, which resolve with the ack; pass `testServer.server` to supertest so REST calls share the socket.io server). To assert an event was _not_ sent, trigger a later event that must arrive and check what was collected before it, rather than sleeping. Tests override the fields they assert on, and each test file seeds Faker.
 - Unit tests (`*.test.ts`) sit next to the module they cover in `core/` and `packages/shared`.
+- Web tests (`*.test.tsx`, React Testing Library + user-event + jest-dom) sit next to the component; query by role and accessible name.
 
 ## Git
 
