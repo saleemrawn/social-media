@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Odin is a text-first microblog (posts ≤280 chars, follows, threaded replies, likes, notifications, private accounts, blocking). **[SPEC.md](SPEC.md) is the source of truth** for behaviour, API shapes, error codes, data model and build order. Read the relevant section before implementing a feature, and update the spec in a `docs:` commit when a decision refines it.
 
-Current state: Phase A (API) is in progress. Build steps A1–A11 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking, realtime connection + notifications, realtime feed + posts) and A12 (username + password change) is next, so `core/mail`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts)).
+Current state: Phase A (API) is in progress. Build steps A1–A12 are done (scaffold, auth, posts/threads/feed, users/follows/avatars, notifications REST, likes, profile settings, private accounts + follow requests, blocking, realtime connection + notifications, realtime feed + posts, username + password change) and A13 (deactivate + reactivate) is next, so `core/mail`, rate limiting and `apps/web` don't exist yet. Follow the order in SPEC.md §15, where each step is one feature. Comments that name a build step mark where later steps will plug in (e.g. `requireVerified` and rate limiters in [posts.routes.ts](apps/api/src/features/posts/posts.routes.ts)).
 
 ## Commands
 
@@ -81,6 +81,8 @@ Each feature folder (`features/<name>/`) follows the same split:
 `/me` (settings, avatar) lives in `features/users` as the `me.*` files. Don't add a whole-body `body()` check to a validator chain: express-validator then puts the entire raw body, unknown fields included, into `matchedData` under the `''` key. PATCH /me checks for "at least one field" in a middleware after `validate` (`requireUpdateField`).
 
 `follows` also owns `/me/follow-requests` (`followRequestsRouter`, mounted ahead of `meRouter`). Accepting a request turns its `FOLLOW_REQUEST` notification into a `FOLLOW` in place (`retypeNotifications`).
+
+`auth` owns `/me/password` (`passwordRouter`, ahead of `meRouter`), because a password change revokes every refresh token and sets a new refresh cookie. It exports `assertCurrentPassword` and the `currentPasswordField` / `usernameField` chains for `users`. A wrong current password is a `400` on `currentPassword`, never a `401`, since the client treats a 401 as an expired session.
 
 `blocks` is mounted on `/users` (block/unblock) and owns `/me/blocks` (`myBlocksRouter`, ahead of `meRouter`). Blocking calls `removeFollowsBetween` from `follows`, in the same transaction.
 

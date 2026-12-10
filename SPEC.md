@@ -272,9 +272,10 @@ A user can like any post visible to them, once per post. They can unlike. The po
 ### 5.8 Account settings and lifecycle
 
 - **Profile:** display name, bio, avatar (upload/remove), private toggle.
-- **Username change:** requires the current password; the new name must be unique. The old name is freed immediately.
+- **Current password:** username, email and password changes and deactivation all ask for it. A wrong one gives `400 VALIDATION_ERROR` on the `currentPassword` field, never a `401`, which the client would take for an expired session.
+- **Username change:** requires the current password; the new name follows the registration rules and must be unique (a deactivated account's name stays taken), else `409 CONFLICT` on `username`. The old name is freed immediately. Sending the current name changes nothing.
 - **Email change:** requires the current password. The new address takes effect only once it is verified (5.10).
-- **Password change:** requires the current password, minimum 8 characters. It revokes every other refresh token and invalidates any outstanding reset tokens (5.9).
+- **Password change:** requires the current password; the new one follows the normal password rules (8 characters to 72 bytes) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. It also invalidates any outstanding reset tokens (5.9).
 - **Blocked users:** a list with unblock buttons.
 - **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt` and revokes all refresh tokens. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged.
 - **Reactivation:** a deactivated account can only be restored through the reactivation form or a password reset (5.9), never through a normal login.
@@ -454,11 +455,11 @@ The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/foll
 | PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }` → Me; strings are trimmed, `isPrivate` must be a boolean, `400` if none is sent                                     |
 | PUT `/me/avatar`                          | multipart `avatar` → CurrentUser; `400 VALIDATION_ERROR` for a missing file, a bad type, a file over 2 MB or an unreadable image (see section 9)         |
 | DELETE `/me/avatar`                       | remove avatar → `204`                                                                                                                                    |
-| PATCH `/me/username`                      | `{ username, currentPassword }`                                                                                                                          |
+| PATCH `/me/username`                      | `{ username, currentPassword }` → CurrentUser; `409` if the name is taken (see 5.8)                                                                      |
 | PATCH `/me/email`                         | `{ email, currentPassword }` → `{ email, pendingEmail, emailVerified }`; a verified account gets a pending address (see 5.10)                            |
 | POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                |
 | DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                    |
-| PATCH `/me/password`                      | `{ newPassword, currentPassword }`                                                                                                                       |
+| PATCH `/me/password`                      | `{ newPassword, currentPassword }` → `{ accessToken, user }` + new refresh cookie; every earlier refresh token is revoked (see 5.8)                      |
 | POST `/me/deactivate`                     | `{ currentPassword }`                                                                                                                                    |
 | GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                |
 | POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                         |
@@ -781,7 +782,7 @@ Each step covers one feature: roughly one feature folder or one `core/` module, 
 
   Realtime comes after privacy and blocking, so the subscription visibility checks are written once, against the final rules.
 
-- **A12. Username + password change:** `PATCH /me/username`, and `PATCH /me/password`, which revokes every other refresh token.
+- **A12. Username + password change:** `PATCH /me/username`, and `PATCH /me/password`, which revokes every refresh token and signs the caller in with a new one.
 - **A13. Deactivate + reactivate:** `POST /me/deactivate`, the `403 ACCOUNT_DEACTIVATED` login response, and `POST /auth/reactivate` (5.8).
 - **A14. Mail + password reset:**
   - `core/mail` (nodemailer + Mailpit) and the capturing transport for tests;
