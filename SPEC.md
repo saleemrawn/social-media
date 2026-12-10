@@ -301,7 +301,7 @@ A user who has forgotten their password gets a single-use reset link by email.
 
 1. **Request.**
    - The login page has a "Forgot password?" link to `/forgot-password`. The form asks for **email** and **username**.
-   - `POST /auth/forgot-password { email, username }` always returns `200 { message: "If an account matches, we've emailed a reset link." }`. This applies whether or not anything matches, so the endpoint can't be used to discover accounts.
+   - `POST /auth/forgot-password { email, username }` always returns `200 { message: "If an account matches, we've emailed a reset link." }`. This applies whether or not anything matches, so the endpoint can't be used to discover accounts. The page then replaces the form with that message.
    - The email is sent without awaiting it, so response time doesn't reveal a match either.
    - Both fields are only checked for presence (`400 VALIDATION_ERROR` if missing or empty), as in reactivation: a malformed value simply matches nothing.
 2. **On a match** (both values belong to the same account, compared case-insensitively; deactivated accounts included):
@@ -314,9 +314,10 @@ A user who has forgotten their password gets a single-use reset link by email.
    - the username, the link and the expiry time;
    - a line saying "If you didn't request this, ignore this email — your password hasn't changed."
 4. **Reset page:**
-   - `/reset-password` reads the token and then removes it from the address bar (`history.replaceState`).
+   - `/reset-password` reads the token and then removes it from the address bar (a `replace` navigation, which is `history.replaceState` under the browser router). The page keeps the token in state.
+   - Without a token, or after `400 INVALID_RESET_TOKEN`, the page says the link is invalid or has expired and links to `/forgot-password` for a new one.
    - It shows **new password** and **confirm password** fields. The match is checked on the client; the normal password rules apply (8 characters to 72 bytes).
-   - The page is served with `Referrer-Policy: no-referrer` (the helmet default), so the token doesn't leak to other sites.
+   - The page is served with `Referrer-Policy: no-referrer` (the helmet default), so the token doesn't leak to other sites. `index.html` also sets `<meta name="referrer" content="no-referrer">`, which covers the dev server too.
 5. **`POST /auth/reset-password { token, newPassword }`:** `newPassword` follows the normal password rules only; it needn't differ from the current one, which the user has forgotten. The API:
    1. looks up the token by hash;
    2. rejects it if it's missing, used or expired → `400 INVALID_RESET_TOKEN`. This runs before the new password is hashed, so a bad link costs no bcrypt work.
@@ -596,7 +597,8 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - `refreshSession()` never overlaps, because rotation revokes a token family presented twice (section 6). Concurrent calls (and StrictMode's double effect) share one request. Tabs are serialized with the Web Locks API (`odin:refresh`), so a waiting tab sends the cookie the first one rotated.
 - `features/auth`: `AuthProvider` mirrors the session store (`useSyncExternalStore`) and restores the session on boot with `/auth/refresh`. `useAuth()` exposes `status` (`loading | authenticated | anonymous`), `user`, `login`, `register` and `logout`. Logout always clears the session locally and shows a toast if the request failed.
   - `RequireAuth` guards the app: an anonymous visitor goes to `/login` with `state.from`, and returns there after signing in (in-app paths only). `PublicOnlyRoute` sends a signed-in user away from the auth pages.
-  - Sign-in errors: a 401 shows "Incorrect email/username or password" above the form. `ACCOUNT_DEACTIVATED` shows an inline message until B3 redirects to `/reactivate`.
+  - Sign-in errors: a 401 shows "Incorrect email/username or password" above the form. `ACCOUNT_DEACTIVATED` redirects to `/reactivate` (5.8). Router state carries `from` and, when the identifier was an email (it contains `@`, which usernames can't), that email for the prefill. The password is never put in router state, since history state persists.
+  - Account recovery: on success `/reactivate` signs the user in like a login, shows a "reactivated" toast and returns to `from`. The login page links "Forgot password?" to `/forgot-password`. The client checks for a new password (`validateNewPassword`, which also rejects the current one, and `validatePasswordConfirmation`) live in `packages/shared`.
 - AppLayout: the sidebar ends in an account block (avatar, display name, `@username`, Log out). Below `md`, a top bar holds the brand and Log out. Profile (`/{username}`) is a nav item.
 - `shared/realtime/SocketContext`: one socket per session. It reconnects on token change and exposes `subscribe`/`unsubscribe` hooks.
 - Hooks:
@@ -752,7 +754,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - avatar upload validation
 - **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
 - **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, and the profile private-view state.
-- **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`. Global setup migrates it and runs the seed script on every run. Flows:
+- **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`, and their own Mailpit (SMTP `1126`, web and REST API `8126`, bound to `127.0.0.1`), so E2E mail never reaches the dev inbox. Global setup migrates the database and runs the seed script on every run. Flows that change a password register a fresh account through the API, so the seeded users stay unchanged. Until B16 adds Settings → Deactivate, flow 6 deactivates through the API. Flows:
   1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
   2. User B follows A → A posts → B sees the "new posts" banner and the post.
   3. B likes and replies → A gets live notifications.
