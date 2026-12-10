@@ -9,6 +9,7 @@ import request from 'supertest';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { authHeader } from '../../../test/auth.js';
 import { createUser } from '../../../test/factories.js';
+import { exhaust, expectRateLimited } from '../../../test/rateLimit.js';
 import { createApp } from '../../app.js';
 import { config } from '../../core/config.js';
 import { prisma } from '../../core/db.js';
@@ -251,5 +252,17 @@ describe('GET /uploads/avatars/:file', () => {
     const res = await request(app).get('/uploads/avatars/unknown.webp');
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe('PUT /api/me/avatar rate limit (spec section 10)', () => {
+  const send = (user: { id: string }) => request(app).put('/api/me/avatar').set(authHeader(user));
+
+  test('limits uploads per user, counting rejected ones too', async () => {
+    const [user, other] = await Promise.all([createUser(), createUser()]);
+    await exhaust(config.rateLimits.avatar.limit, () => send(user));
+
+    expectRateLimited(await send(user));
+    expect((await send(other)).status).toBe(400);
   });
 });

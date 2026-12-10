@@ -15,6 +15,28 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = Object.freeze({
   d: 24 * 60 * 60 * MS_PER_SECOND,
 });
 const DURATION_PATTERN = /^(\d+)(ms|s|m|h|d)$/;
+const RATE_LIMIT_PATTERN = /^(\d+)\s*\/\s*(\S+)$/;
+
+/** Each rate limit scope (spec section 10) and the env var that overrides it as `<n>/<duration>`. */
+const RATE_LIMIT_ENV = Object.freeze({
+  login: 'RATE_LIMIT_LOGIN',
+  reactivate: 'RATE_LIMIT_REACTIVATE',
+  register: 'RATE_LIMIT_REGISTER',
+  forgotPasswordEmail: 'RATE_LIMIT_FORGOT_PASSWORD_EMAIL',
+  forgotPasswordIp: 'RATE_LIMIT_FORGOT_PASSWORD_IP',
+  resetPassword: 'RATE_LIMIT_RESET_PASSWORD',
+  verifyEmail: 'RATE_LIMIT_VERIFY_EMAIL',
+  refresh: 'RATE_LIMIT_REFRESH',
+  posts: 'RATE_LIMIT_POSTS',
+  likesFollows: 'RATE_LIMIT_LIKES_FOLLOWS',
+  avatar: 'RATE_LIMIT_AVATAR',
+  emailChange: 'RATE_LIMIT_EMAIL_CHANGE',
+  emailResend: 'RATE_LIMIT_EMAIL_RESEND',
+  global: 'RATE_LIMIT_GLOBAL',
+});
+
+export type RateLimitScope = keyof typeof RATE_LIMIT_ENV;
+export type RateLimit = Readonly<{ limit: number; windowMs: number }>;
 
 const DEFAULTS = Object.freeze({
   NODE_ENV: 'development',
@@ -29,6 +51,21 @@ const DEFAULTS = Object.freeze({
   MAIL_FROM: 'Odin <no-reply@odin.local>',
   RESET_TOKEN_TTL: '30m',
   VERIFY_TOKEN_TTL: '24h',
+  TRUST_PROXY: '0',
+  RATE_LIMIT_LOGIN: '5/15m',
+  RATE_LIMIT_REACTIVATE: '5/15m',
+  RATE_LIMIT_REGISTER: '5/1h',
+  RATE_LIMIT_FORGOT_PASSWORD_EMAIL: '3/1h',
+  RATE_LIMIT_FORGOT_PASSWORD_IP: '10/1h',
+  RATE_LIMIT_RESET_PASSWORD: '10/15m',
+  RATE_LIMIT_VERIFY_EMAIL: '10/15m',
+  RATE_LIMIT_REFRESH: '60/15m',
+  RATE_LIMIT_POSTS: '30/15m',
+  RATE_LIMIT_LIKES_FOLLOWS: '120/15m',
+  RATE_LIMIT_AVATAR: '10/1h',
+  RATE_LIMIT_EMAIL_CHANGE: '5/1h',
+  RATE_LIMIT_EMAIL_RESEND: '3/1h',
+  RATE_LIMIT_GLOBAL: '300/15m',
 });
 
 export interface Config {
@@ -52,6 +89,9 @@ export interface Config {
   readonly mailFrom: string;
   readonly resetTokenTtlMs: number;
   readonly verifyTokenTtlMs: number;
+  /** Proxy hops to trust for the client IP (Express `trust proxy`); 0 trusts none. */
+  readonly trustProxy: number;
+  readonly rateLimits: Readonly<Record<RateLimitScope, RateLimit>>;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -69,6 +109,16 @@ export function parseDuration(value: string): number | null {
   if (!match?.[1] || !match[2]) return null;
   const unitMs = DURATION_UNITS_MS[match[2]];
   return unitMs === undefined ? null : Number(match[1]) * unitMs;
+}
+
+/** Parses a rate limit such as `5/15m` (5 requests per 15 minutes); both parts must be positive. */
+export function parseRateLimit(value: string): RateLimit | null {
+  const match = RATE_LIMIT_PATTERN.exec(value.trim());
+  if (!match?.[1] || !match[2]) return null;
+  const limit = Number(match[1]);
+  const windowMs = parseDuration(match[2]);
+  if (limit <= 0 || windowMs === null || windowMs <= 0) return null;
+  return Object.freeze({ limit, windowMs });
 }
 
 /** Collects problems instead of throwing on the first one, so a bad `.env` is fixed in one pass. */
@@ -101,6 +151,19 @@ function createReader(env: Env) {
     return value ?? 0;
   };
 
+  const nonNegativeInt = (key: string): number => {
+    const value = Number(required(key));
+    if (!Number.isInteger(value) || value < 0)
+      problems.push(`${key} must be 0 or a positive integer`);
+    return value;
+  };
+
+  const rateLimit = (key: string): RateLimit => {
+    const value = parseRateLimit(required(key));
+    if (value === null) problems.push(`${key} must be a rate limit like 5/15m`);
+    return value ?? Object.freeze({ limit: 0, windowMs: 0 });
+  };
+
   const boolean = (key: string): boolean => {
     const value = required(key);
     if (value !== 'true' && value !== 'false') problems.push(`${key} must be true or false`);
@@ -113,7 +176,17 @@ function createReader(env: Env) {
     return value as T;
   };
 
-  return { problems, required, optional, positiveInt, duration, boolean, oneOf };
+  return {
+    problems,
+    required,
+    optional,
+    positiveInt,
+    nonNegativeInt,
+    duration,
+    rateLimit,
+    boolean,
+    oneOf,
+  };
 }
 
 export function loadConfig(env: Env): Config {
@@ -148,6 +221,12 @@ export function loadConfig(env: Env): Config {
     mailFrom: read.required('MAIL_FROM'),
     resetTokenTtlMs: read.duration('RESET_TOKEN_TTL'),
     verifyTokenTtlMs: read.duration('VERIFY_TOKEN_TTL'),
+    trustProxy: read.nonNegativeInt('TRUST_PROXY'),
+    rateLimits: Object.freeze(
+      Object.fromEntries(
+        Object.entries(RATE_LIMIT_ENV).map(([scope, key]) => [scope, read.rateLimit(key)]),
+      ) as Record<RateLimitScope, RateLimit>,
+    ),
   };
 
   if (read.problems.length > 0) throw new ConfigError(read.problems);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ConfigError, loadConfig, parseDuration } from './config.js';
+import { ConfigError, loadConfig, parseDuration, parseRateLimit } from './config.js';
 
 const SECRET = 'x'.repeat(32);
 
@@ -29,6 +29,23 @@ describe('parseDuration', () => {
   });
 });
 
+describe('parseRateLimit', () => {
+  test.each([
+    ['5/15m', { limit: 5, windowMs: 900_000 }],
+    ['300/1h', { limit: 300, windowMs: 3_600_000 }],
+    [' 10 / 30s ', { limit: 10, windowMs: 30_000 }],
+  ])('parses %j', (input, expected) => {
+    expect(parseRateLimit(input)).toEqual(expected);
+  });
+
+  test.each(['', '5', '5/', '/15m', '0/15m', '-1/15m', '1.5/15m', '5/0m', '5/15', 'five/15m'])(
+    'rejects %j',
+    (input) => {
+      expect(parseRateLimit(input)).toBeNull();
+    },
+  );
+});
+
 describe('loadConfig', () => {
   test('applies the documented defaults', () => {
     const config = loadConfig(baseEnv());
@@ -46,6 +63,39 @@ describe('loadConfig', () => {
       smtp: { host: 'localhost', port: 1025, secure: false, user: undefined, pass: undefined },
     });
     expect(config.uploadDir).toMatch(/uploads$/);
+    expect(config.trustProxy).toBe(0);
+  });
+
+  test('applies the rate limits from spec section 10 by default', () => {
+    const minutes = (n: number) => n * 60_000;
+    const hours = (n: number) => n * 3_600_000;
+
+    expect(loadConfig(baseEnv()).rateLimits).toEqual({
+      login: { limit: 5, windowMs: minutes(15) },
+      reactivate: { limit: 5, windowMs: minutes(15) },
+      register: { limit: 5, windowMs: hours(1) },
+      forgotPasswordEmail: { limit: 3, windowMs: hours(1) },
+      forgotPasswordIp: { limit: 10, windowMs: hours(1) },
+      resetPassword: { limit: 10, windowMs: minutes(15) },
+      verifyEmail: { limit: 10, windowMs: minutes(15) },
+      refresh: { limit: 60, windowMs: minutes(15) },
+      posts: { limit: 30, windowMs: minutes(15) },
+      likesFollows: { limit: 120, windowMs: minutes(15) },
+      avatar: { limit: 10, windowMs: hours(1) },
+      emailChange: { limit: 5, windowMs: hours(1) },
+      emailResend: { limit: 3, windowMs: hours(1) },
+      global: { limit: 300, windowMs: minutes(15) },
+    });
+  });
+
+  test('reads rate limit and proxy overrides from the environment', () => {
+    const config = loadConfig(
+      baseEnv({ RATE_LIMIT_LOGIN: '20/1m', RATE_LIMIT_GLOBAL: '1000/1h', TRUST_PROXY: '1' }),
+    );
+
+    expect(config.rateLimits.login).toEqual({ limit: 20, windowMs: 60_000 });
+    expect(config.rateLimits.global).toEqual({ limit: 1000, windowMs: 3_600_000 });
+    expect(config.trustProxy).toBe(1);
   });
 
   test('uses DATABASE_URL_TEST in the test environment', () => {
@@ -69,6 +119,8 @@ describe('loadConfig', () => {
 
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.smtp)).toBe(true);
+    expect(Object.isFrozen(config.rateLimits)).toBe(true);
+    expect(Object.isFrozen(config.rateLimits.login)).toBe(true);
   });
 
   test('reports every problem at once', () => {
@@ -79,6 +131,8 @@ describe('loadConfig', () => {
       PORT: 'abc',
       ACCESS_TOKEN_TTL: 'soon',
       SMTP_SECURE: 'maybe',
+      RATE_LIMIT_POSTS: 'lots',
+      TRUST_PROXY: '-1',
     });
 
     expect(() => loadConfig(env)).toThrow(ConfigError);
@@ -93,6 +147,8 @@ describe('loadConfig', () => {
         'PORT',
         'ACCESS_TOKEN_TTL',
         'SMTP_SECURE',
+        'RATE_LIMIT_POSTS',
+        'TRUST_PROXY',
       ]) {
         expect(message).toContain(key);
       }
