@@ -6,3 +6,5 @@ apps/api/uploads
 apps/api/src/generated
 apps/api/prisma/migrations
 .claude
+e2e/test-results
+e2e/playwright-report

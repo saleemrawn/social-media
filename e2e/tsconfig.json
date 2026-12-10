@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "sourceMap": false
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["test-results", "playwright-report"]
+}
