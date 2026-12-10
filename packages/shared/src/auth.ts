@@ -82,3 +82,16 @@ export interface ResetPasswordRequest {
 export interface VerifyEmailRequest {
   token: string;
 }
+
+/** PATCH /me/email: a verified account's new address waits as `pendingEmail` (spec 5.10). */
+export interface ChangeEmailRequest {
+  email: string;
+  currentPassword: string;
+}
+
+/** PATCH /me/email answers with the account's addresses after the change. */
+export interface EmailStatus {
+  email: string;
+  pendingEmail: string | null;
+  emailVerified: boolean;
+}
