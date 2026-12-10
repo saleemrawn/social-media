@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import type { LoginRequest, RegisterRequest } from '@odin/shared';
+import type { LoginRequest, ReactivateRequest, RegisterRequest } from '@odin/shared';
 import { ApiError, getSession, refreshSession, setSession, subscribe } from '@/shared/api';
 import { notify } from '@/shared/ui';
 import * as authApi from './api';
@@ -13,6 +13,10 @@ async function login(input: LoginRequest): Promise<void> {
 
 async function register(input: RegisterRequest): Promise<void> {
   setSession(await authApi.register(input));
+}
+
+async function reactivate(input: ReactivateRequest): Promise<void> {
+  setSession(await authApi.reactivate(input));
 }
 
 async function logout(): Promise<void> {
@@ -52,7 +56,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isBootstrapping]);
 
   const status: AuthStatus = session ? 'authenticated' : isBootstrapping ? 'loading' : 'anonymous';
-  const value: AuthContextValue = { status, user: session?.user ?? null, login, register, logout };
+  const value: AuthContextValue = {
+    status,
+    user: session?.user ?? null,
+    login,
+    register,
+    reactivate,
+    logout,
+  };
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

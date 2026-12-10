@@ -81,7 +81,21 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Email or username')).toHaveValue('alice');
   });
 
-  test('explains that a deactivated account cannot log in here yet', async () => {
+  test('sends a deactivated account to /reactivate with the email prefilled', async () => {
+    server.use(
+      http.post('/api/auth/login', () => apiError(403, 'ACCOUNT_DEACTIVATED', 'Deactivated')),
+    );
+    const { router } = await renderLogin();
+
+    await fillAndSubmit(' alice@example.com ', 'password123');
+
+    await screen.findByRole('heading', { level: 1, name: 'Reactivate your account' });
+    expect(router.state.location.pathname).toBe('/reactivate');
+    expect(screen.getByLabelText('Email')).toHaveValue('alice@example.com');
+    expect(screen.getByLabelText('Current password')).toHaveValue('');
+  });
+
+  test('leaves the email empty on /reactivate after a username login', async () => {
     server.use(
       http.post('/api/auth/login', () => apiError(403, 'ACCOUNT_DEACTIVATED', 'Deactivated')),
     );
@@ -89,7 +103,24 @@ describe('LoginPage', () => {
 
     await fillAndSubmit('alice', 'password123');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/deactivated/i);
+    await screen.findByRole('heading', { level: 1, name: 'Reactivate your account' });
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+  });
+
+  test('keeps where the user was headed when sending them to /reactivate', async () => {
+    server.use(
+      http.post('/api/auth/login', () => apiError(403, 'ACCOUNT_DEACTIVATED', 'Deactivated')),
+    );
+    const { router } = renderRoute('/notifications');
+    await screen.findByRole('heading', { level: 1, name: 'Log in to Odin' });
+
+    await fillAndSubmit('alice@example.com', 'password123');
+
+    await screen.findByRole('heading', { level: 1, name: 'Reactivate your account' });
+    expect(router.state.location.state).toEqual({
+      from: '/notifications',
+      email: 'alice@example.com',
+    });
   });
 
   test('maps server validation errors onto the fields', async () => {
@@ -127,6 +158,14 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Create an account' }));
 
     expect(router.state.location.pathname).toBe('/register');
+  });
+
+  test('links to the forgot-password page', async () => {
+    const { router } = await renderLogin();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Forgot password?' }));
+
+    expect(router.state.location.pathname).toBe('/forgot-password');
   });
 
   test('sends a signed-in user home', async () => {

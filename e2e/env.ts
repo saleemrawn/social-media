@@ -11,6 +11,15 @@ export const E2E_WEB_PORT = 5174;
 export const E2E_API_URL = `http://localhost:${E2E_API_PORT}`;
 export const E2E_WEB_URL = `http://localhost:${E2E_WEB_PORT}`;
 
+/**
+ * Its own Mailpit too, so E2E mail never lands in the dev inbox (1025 / 8025). It binds IPv4
+ * loopback only, so the API connects to 127.0.0.1 rather than `localhost`, which may resolve to ::1.
+ */
+export const E2E_MAIL_HOST = '127.0.0.1';
+export const E2E_SMTP_PORT = 1126;
+export const E2E_MAIL_PORT = 8126;
+export const E2E_MAIL_URL = `http://${E2E_MAIL_HOST}:${E2E_MAIL_PORT}`;
+
 /** Seeded accounts (apps/api/prisma/seed.ts): verified, all with the dev password. */
 export const SEED_PASSWORD = 'password123';
 

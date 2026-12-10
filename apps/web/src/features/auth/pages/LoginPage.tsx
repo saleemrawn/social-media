@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router';
 import type { LoginRequest } from '@odin/shared';
 import { ApiError } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
@@ -6,6 +7,8 @@ import { Button, TextField } from '@/shared/ui';
 import { useAuth } from '../useAuth';
 import { AuthLink } from '../components/AuthLink';
 import { FormError } from '../components/FormError';
+import { fromState } from '../redirect';
+import type { ReactivateState } from '../redirect';
 
 type Field = keyof LoginRequest;
 
@@ -22,14 +25,37 @@ function validate({ identifier, password }: FormValues<Field>): FormErrors<Field
 function formErrorFor(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
   if (error.code === 'UNAUTHORIZED') return 'Incorrect email/username or password';
-  // B3: redirect to /reactivate instead.
-  if (error.code === 'ACCOUNT_DEACTIVATED') return 'This account is deactivated.';
   return null;
+}
+
+function isDeactivated(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'ACCOUNT_DEACTIVATED';
+}
+
+/** Usernames can't contain `@`, so an identifier with one is an email worth prefilling. */
+function emailFrom(identifier: string): string | undefined {
+  const trimmed = identifier.trim();
+  return trimmed.includes('@') ? trimmed : undefined;
 }
 
 export function LoginPage() {
   const { login } = useAuth();
-  const form = useForm({ initialValues: INITIAL_VALUES, validate, onSubmit: login, formErrorFor });
+  const navigate = useNavigate();
+  const state: unknown = useLocation().state;
+
+  /** A deactivated account can only come back through /reactivate (spec 5.8). */
+  async function onSubmit(values: FormValues<Field>): Promise<void> {
+    try {
+      await login(values);
+    } catch (error) {
+      if (!isDeactivated(error)) throw error;
+      const email = emailFrom(values.identifier);
+      const next: ReactivateState = { ...fromState(state), ...(email && { email }) };
+      await navigate('/reactivate', { state: next });
+    }
+  }
+
+  const form = useForm({ initialValues: INITIAL_VALUES, validate, onSubmit, formErrorFor });
 
   return (
     <section aria-labelledby="login-heading">
@@ -51,6 +77,9 @@ export function LoginPage() {
           autoComplete="current-password"
           {...form.fieldProps('password')}
         />
+        <p className="-mt-2 text-sm">
+          <AuthLink to="/forgot-password">Forgot password?</AuthLink>
+        </p>
         <Button type="submit" isLoading={form.isSubmitting} className="mt-2">
           Log in
         </Button>

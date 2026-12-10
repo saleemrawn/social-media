@@ -1,13 +1,21 @@
 import type { RouteObject } from 'react-router';
-import { AuthLayout, LoginPage, PublicOnlyRoute, RegisterPage, RequireAuth } from '@/features/auth';
+import {
+  AuthLayout,
+  ForgotPasswordPage,
+  LoginPage,
+  PublicOnlyRoute,
+  ReactivatePage,
+  RegisterPage,
+  RequireAuth,
+  ResetPasswordPage,
+} from '@/features/auth';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PlaceholderPage } from './PlaceholderPage';
 
 /**
  * Route table (spec section 11). Each placeholder is replaced by its feature's page in the
- * step that builds it. B3 adds the other public-only auth pages and B4 `/verify-email`
- * (signed in or out); B7 adds `/:username` (and its follow lists), which must stay below the
+ * step that builds it. B4 adds `/verify-email` (signed in or out); B7 adds `/:username` (and its follow lists), which must stay below the
  * fixed paths.
  */
 export const routes: RouteObject[] = [
@@ -19,6 +27,9 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'login', element: <LoginPage /> },
           { path: 'register', element: <RegisterPage /> },
+          { path: 'reactivate', element: <ReactivatePage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
+          { path: 'reset-password', element: <ResetPasswordPage /> },
         ],
       },
     ],

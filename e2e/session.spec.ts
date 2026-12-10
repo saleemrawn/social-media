@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { uniqueUsername } from './accounts';
 import { SEED_PASSWORD } from './env';
 
 const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home' });
@@ -40,7 +41,7 @@ test('shows wrong credentials inline', async ({ page }) => {
 });
 
 test('registers a new account and signs it in', async ({ page }) => {
-  const username = `e2e_${Date.now().toString(36)}`;
+  const username = uniqueUsername();
   await page.goto('/login');
   await page.getByRole('link', { name: 'Create an account' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Create your account' })).toBeVisible();

@@ -16,6 +16,19 @@ describe('routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 
+  test.each([
+    ['/login', 'Log in to Odin'],
+    ['/register', 'Create your account'],
+    ['/reactivate', 'Reactivate your account'],
+    ['/forgot-password', 'Forgot your password?'],
+    ['/reset-password', 'Choose a new password'],
+  ])('renders %s for a signed-out visitor', async (path, title) => {
+    const { router } = renderRoute(path);
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(path);
+  });
+
   test('shows a loading state while the session is restored', () => {
     renderRoute('/', { signedInAs: aCurrentUser() });
 
