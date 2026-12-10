@@ -103,3 +103,21 @@ export function emailVerificationEmail(input: EmailVerificationEmailInput): Outg
     paragraph("If you didn't create an Odin account or request this change, ignore this email."),
   ]);
 }
+
+export interface EmailChangeRequestedEmailInput {
+  /** The account's current address, which keeps working until the new one is verified. */
+  readonly to: string;
+  readonly username: string;
+  readonly newEmail: string;
+}
+
+/** The notice to the old address when a verified account asks to change it (spec 5.10). */
+export function emailChangeRequestedEmail(input: EmailChangeRequestedEmailInput): OutgoingMail {
+  return compose(input.to, 'Your Odin email change', [
+    paragraph(`Hi @${input.username},`),
+    paragraph(
+      `A change of your Odin email to ${input.newEmail} was requested. If this wasn't you, change your password.`,
+    ),
+    paragraph('Your current address keeps working until the new one is verified.'),
+  ]);
+}

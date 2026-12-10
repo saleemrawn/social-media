@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { config } from '../config.js';
 import {
   appLink,
+  emailChangeRequestedEmail,
   emailVerificationEmail,
   formatDuration,
   passwordChangedEmail,
@@ -141,6 +142,41 @@ describe('emailVerificationEmail', () => {
     expect(escaped.html).toContain('@&lt;b&gt;ada&lt;/b&gt;');
     expect(escaped.html).toContain('token=a&amp;b=&quot;c&quot;');
     expect(escaped.html).not.toContain('<b>ada</b>');
+  });
+});
+
+describe('emailChangeRequestedEmail', () => {
+  const mail = emailChangeRequestedEmail({
+    to: 'ada@example.com',
+    username: 'ada',
+    newEmail: 'ada.new@example.com',
+  });
+
+  test('is addressed to the old address and has a subject', () => {
+    expect(mail.to).toBe('ada@example.com');
+    expect(mail.subject).toBe('Your Odin email change');
+  });
+
+  test.each(['text', 'html'] as const)(
+    'the %s part names the account and the new address',
+    (part) => {
+      const body = mail[part];
+      expect(body).toContain('@ada');
+      expect(body).toContain(
+        "A change of your Odin email to ada.new@example.com was requested. If this wasn't you, change your password.",
+      );
+    },
+  );
+
+  test('escapes HTML in the values it interpolates', () => {
+    const escaped = emailChangeRequestedEmail({
+      to: 'ada@example.com',
+      username: 'ada',
+      newEmail: '"<b>x</b>"@example.com',
+    });
+
+    expect(escaped.html).toContain('&quot;&lt;b&gt;x&lt;/b&gt;&quot;@example.com');
+    expect(escaped.html).not.toContain('<b>x</b>');
   });
 });
 

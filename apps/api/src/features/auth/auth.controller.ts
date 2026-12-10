@@ -1,6 +1,8 @@
 import type {
   AuthResponse,
+  ChangeEmailRequest,
   ChangePasswordRequest,
+  EmailStatus,
   ForgotPasswordRequest,
   ForgotPasswordResponse,
   ReactivateRequest,
@@ -14,6 +16,7 @@ import { config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import * as authService from './auth.service.js';
+import * as emailChange from './emailChange.js';
 import * as emailVerification from './emailVerification.js';
 import * as passwordReset from './passwordReset.js';
 
@@ -103,5 +106,16 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
 
 export async function resendVerification(req: Request, res: Response): Promise<void> {
   await emailVerification.resendVerification(authUser(req));
+  res.sendStatus(204);
+}
+
+export async function changeEmail(req: Request, res: Response): Promise<void> {
+  const input = matchedData<ChangeEmailRequest>(req);
+  const body: EmailStatus = await emailChange.changeEmail(authUser(req), input);
+  res.status(200).json(body);
+}
+
+export async function cancelPendingEmail(req: Request, res: Response): Promise<void> {
+  await emailChange.cancelPendingEmail(authUser(req).id);
   res.sendStatus(204);
 }

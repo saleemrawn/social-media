@@ -27,11 +27,16 @@ export function currentPasswordField() {
     .withMessage('Current password is required');
 }
 
+/** A new email address, normalised like stored ones: register and PATCH /me/email. */
+function emailField() {
+  return requiredString('email', 'Email')
+    .customSanitizer(normalizeEmail)
+    .custom(sharedRule(validateEmail));
+}
+
 export const registerValidators = [
   usernameField(),
-  requiredString('email', 'Email')
-    .customSanitizer(normalizeEmail)
-    .custom(sharedRule(validateEmail)),
+  emailField(),
   requiredString('password', 'Password').custom(sharedRule(validatePassword)),
   requiredString('displayName', 'Display name').trim().custom(sharedRule(validateDisplayName)),
 ];
@@ -59,6 +64,9 @@ function newPasswordField() {
 
 /** PATCH /me/password */
 export const changePasswordValidators = [currentPasswordField(), newPasswordField()];
+
+/** PATCH /me/email (spec 5.10) */
+export const changeEmailValidators = [emailField(), currentPasswordField()];
 
 /**
  * An email that is only checked for presence, like the login identifier: a malformed one simply

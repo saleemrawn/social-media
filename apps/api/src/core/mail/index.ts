@@ -8,6 +8,7 @@ export {
   type OutgoingMail,
 } from './mailer.js';
 export {
+  emailChangeRequestedEmail,
   emailVerificationEmail,
   formatDuration,
   passwordChangedEmail,
