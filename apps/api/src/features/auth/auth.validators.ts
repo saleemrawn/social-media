@@ -1,14 +1,13 @@
 import {
   normalizeEmail,
   normalizeUsername,
+  SAME_PASSWORD_MESSAGE,
   validateDisplayName,
   validateEmail,
   validatePassword,
   validateUsername,
 } from '@odin/shared';
 import { requiredString, sharedRule } from '../../core/middleware/validate.js';
-
-const SAME_PASSWORD_MESSAGE = 'New password must be different from your current password';
 
 /** A new username, normalised like stored usernames: register and PATCH /me/username. */
 export function usernameField() {

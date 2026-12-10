@@ -2,10 +2,13 @@ import { describe, expect, test } from 'vitest';
 import {
   EMAIL_MAX_LENGTH,
   PASSWORD_MAX_BYTES,
+  SAME_PASSWORD_MESSAGE,
   normalizeEmail,
   passwordByteLength,
   validateEmail,
+  validateNewPassword,
   validatePassword,
+  validatePasswordConfirmation,
 } from './auth.js';
 
 describe('validatePassword', () => {
@@ -30,6 +33,36 @@ describe('validatePassword', () => {
     const password = '😀'.repeat(24);
     expect(passwordByteLength(password)).toBe(96);
     expect(validatePassword(password)).toMatch(/too long/);
+  });
+});
+
+describe('validateNewPassword', () => {
+  test('accepts a valid password that differs from the current one', () => {
+    expect(validateNewPassword('new-password', 'old-password')).toBeNull();
+  });
+
+  test('applies the normal password rules first', () => {
+    expect(validateNewPassword('short', 'old-password')).toMatch(/at least 8 characters/);
+  });
+
+  test('rejects the current password', () => {
+    expect(validateNewPassword('same-password', 'same-password')).toBe(SAME_PASSWORD_MESSAGE);
+  });
+});
+
+describe('validatePasswordConfirmation', () => {
+  test('accepts a matching confirmation', () => {
+    expect(validatePasswordConfirmation('new-password', 'new-password')).toBeNull();
+  });
+
+  test('asks for the confirmation when it is empty', () => {
+    expect(validatePasswordConfirmation('new-password', '')).toBe('Confirm your new password');
+  });
+
+  test('rejects a confirmation that differs', () => {
+    expect(validatePasswordConfirmation('new-password', 'new-passw0rd')).toBe(
+      "Passwords don't match",
+    );
   });
 });
 

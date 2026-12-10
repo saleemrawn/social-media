@@ -21,6 +21,24 @@ export function validatePassword(value: string): string | null {
   return null;
 }
 
+export const SAME_PASSWORD_MESSAGE = 'New password must be different from your current password';
+
+/** A replacement password (settings, reactivation): the normal rules, and not the current one. */
+export function validateNewPassword(newPassword: string, currentPassword: string): string | null {
+  const problem = validatePassword(newPassword);
+  if (problem) return problem;
+  return newPassword === currentPassword ? SAME_PASSWORD_MESSAGE : null;
+}
+
+/** The repeated new password. The API never sees it, so this check is the client's alone. */
+export function validatePasswordConfirmation(
+  password: string,
+  confirmation: string,
+): string | null {
+  if (confirmation.length === 0) return 'Confirm your new password';
+  return confirmation === password ? null : "Passwords don't match";
+}
+
 /** Emails are stored lowercase; normalise any input before validating or comparing it. */
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
