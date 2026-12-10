@@ -9,7 +9,7 @@ import type { Response } from 'supertest';
 import request from 'supertest';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { authHeader } from '../../../test/auth.js';
-import { TEST_PASSWORD, createUser } from '../../../test/factories.js';
+import { TEST_PASSWORD, createResetToken, createUser } from '../../../test/factories.js';
 import { createApp } from '../../app.js';
 import { verifyAccessToken } from '../../core/accessToken.js';
 import { prisma } from '../../core/db.js';
@@ -137,6 +137,15 @@ describe('POST /api/auth/reactivate', () => {
     expect((await postRefresh(leftover.token)).status).toBe(401);
     const live = await prisma.refreshToken.count({ where: { userId: user.id, revokedAt: null } });
     expect(live).toBe(1);
+  });
+
+  test('deletes outstanding password reset tokens', async () => {
+    const user = await createDeactivatedUser();
+    await createResetToken(user.id);
+
+    await reactivate(validBody(user));
+
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
   });
 
   test.each([

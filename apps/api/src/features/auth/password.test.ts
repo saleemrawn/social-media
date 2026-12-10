@@ -9,7 +9,7 @@ import type { Response } from 'supertest';
 import request from 'supertest';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { authHeader } from '../../../test/auth.js';
-import { TEST_PASSWORD, createUser } from '../../../test/factories.js';
+import { TEST_PASSWORD, createResetToken, createUser } from '../../../test/factories.js';
 import { createApp } from '../../app.js';
 import { verifyAccessToken } from '../../core/accessToken.js';
 import { prisma } from '../../core/db.js';
@@ -143,6 +143,18 @@ describe('PATCH /api/me/password', () => {
     await changePassword(user, { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD });
 
     expect((await postRefresh(othersToken)).status).toBe(200);
+  });
+
+  test('deletes outstanding password reset tokens, and only for the caller', async () => {
+    const user = await createUser();
+    const other = await createUser();
+    await createResetToken(user.id);
+    await createResetToken(other.id);
+
+    await changePassword(user, { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD });
+
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.passwordResetToken.count({ where: { userId: other.id } })).toBe(1);
   });
 
   test('responds 400 on currentPassword when it is wrong and keeps the password', async () => {

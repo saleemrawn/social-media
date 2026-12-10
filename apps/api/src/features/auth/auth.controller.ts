@@ -1,8 +1,11 @@
 import type {
   AuthResponse,
   ChangePasswordRequest,
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
   ReactivateRequest,
   RegisterRequest,
+  ResetPasswordRequest,
 } from '@odin/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { matchedData } from 'express-validator';
@@ -10,6 +13,7 @@ import { config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import * as authService from './auth.service.js';
+import * as passwordReset from './passwordReset.js';
 
 const REFRESH_COOKIE = 'refresh_token';
 /** The cookie only travels to the auth endpoints (spec section 6). */
@@ -77,4 +81,15 @@ export async function logout(req: Request, res: Response): Promise<void> {
 export async function changePassword(req: Request, res: Response): Promise<void> {
   const input = matchedData<ChangePasswordRequest>(req);
   sendSession(res, 200, await authService.changePassword(authUser(req), input));
+}
+
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  await passwordReset.requestPasswordReset(matchedData<ForgotPasswordRequest>(req));
+  const body: ForgotPasswordResponse = { message: passwordReset.FORGOT_PASSWORD_MESSAGE };
+  res.status(200).json(body);
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  await passwordReset.resetPassword(matchedData<ResetPasswordRequest>(req));
+  res.sendStatus(204);
 }

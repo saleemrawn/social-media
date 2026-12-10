@@ -21,6 +21,7 @@ import {
   revokeRefreshToken,
   rotateRefreshToken,
 } from './refreshTokens.js';
+import { deleteResetTokens } from './resetTokens.js';
 
 /** Also used by reactivation (spec 5.8), so neither endpoint reveals which part was wrong. */
 export const INVALID_CREDENTIALS_MESSAGE = 'Invalid username, email or password';
@@ -144,7 +145,7 @@ export async function changePassword(
   const refreshToken = await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
     await revokeAllRefreshTokens(tx, user.id);
-    // Build step A14 also deletes outstanding password reset tokens here (spec 5.9).
+    await deleteResetTokens(tx, user.id);
     return issueRefreshToken(tx, user.id);
   });
   return session(user, refreshToken.token);
@@ -163,15 +164,15 @@ export async function reactivate(input: ReactivateRequest): Promise<AuthSession>
   const passwordHash = await hashPassword(input.newPassword);
 
   const refreshToken = await prisma.$transaction(async (tx) => {
-    // Matching the checked hash and the deactivation makes a concurrent reactivation (or, from
-    // A14, a password reset) win the race outright instead of both setting a password.
+    // Matching the checked hash and the deactivation makes a concurrent reactivation or password
+    // reset win the race outright instead of both setting a password.
     const { count } = await tx.user.updateMany({
       where: { id: user.id, passwordHash: user.passwordHash, deactivatedAt: { not: null } },
       data: { passwordHash, deactivatedAt: null },
     });
     if (count === 0) throw invalidCredentials();
     await revokeAllRefreshTokens(tx, user.id);
-    // Build step A14 also deletes outstanding password reset tokens here (spec 5.9).
+    await deleteResetTokens(tx, user.id);
     return issueRefreshToken(tx, user.id);
   });
   return session(user, refreshToken.token);

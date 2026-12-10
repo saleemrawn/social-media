@@ -61,14 +61,40 @@ function newPasswordField() {
 export const changePasswordValidators = [currentPasswordField(), newPasswordField()];
 
 /**
- * POST /auth/reactivate (spec 5.8). The email is only checked for presence, like the login
- * identifier: a wrong one gets the generic 401, so the format isn't worth a separate answer.
+ * An email that is only checked for presence, like the login identifier: a malformed one simply
+ * matches no account, so the format isn't worth a separate answer.
  */
-export const reactivateValidators = [
-  requiredString('email', 'Email')
+function presentEmailField() {
+  return requiredString('email', 'Email')
     .customSanitizer(normalizeEmail)
     .notEmpty()
-    .withMessage('Email is required'),
+    .withMessage('Email is required');
+}
+
+/** POST /auth/reactivate (spec 5.8): a wrong email gets the generic 401. */
+export const reactivateValidators = [
+  presentEmailField(),
   currentPasswordField(),
   newPasswordField(),
+];
+
+/**
+ * POST /auth/forgot-password (spec 5.9). Both fields are checked for presence only: a malformed
+ * value just matches no account, and the answer must not differ from a non-match.
+ */
+export const forgotPasswordValidators = [
+  presentEmailField(),
+  requiredString('username', 'Username')
+    .customSanitizer(normalizeUsername)
+    .notEmpty()
+    .withMessage('Username is required'),
+];
+
+/**
+ * POST /auth/reset-password (spec 5.9). The user has forgotten the current password, so the new
+ * one only has to follow the normal password rules.
+ */
+export const resetPasswordValidators = [
+  requiredString('token', 'Reset token').notEmpty().withMessage('Reset token is required'),
+  requiredString('newPassword', 'New password').custom(sharedRule(validatePassword)),
 ];

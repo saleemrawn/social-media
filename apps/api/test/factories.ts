@@ -1,6 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { USERNAME_MAX_LENGTH, normalizeEmail } from '@odin/shared';
 import bcrypt from 'bcrypt';
+import { config } from '../src/core/config.js';
 import { prisma } from '../src/core/db.js';
 import type { Post, Prisma, User } from '../src/generated/prisma/client.js';
 
@@ -112,5 +113,21 @@ export function createNotification(
 ) {
   return prisma.notification.create({
     data: { recipientId, actorId, type: 'FOLLOW', ...overrides },
+  });
+}
+
+export type ResetTokenOverrides = Partial<
+  Pick<Prisma.PasswordResetTokenUncheckedCreateInput, 'expiresAt' | 'usedAt'>
+>;
+
+/** An outstanding password reset token row; tests that need a usable link go through the API. */
+export function createResetToken(userId: string, overrides: ResetTokenOverrides = {}) {
+  return prisma.passwordResetToken.create({
+    data: {
+      userId,
+      tokenHash: faker.string.hexadecimal({ length: 64, casing: 'lower', prefix: '' }),
+      expiresAt: new Date(Date.now() + config.resetTokenTtlMs),
+      ...overrides,
+    },
   });
 }
