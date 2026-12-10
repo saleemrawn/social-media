@@ -537,25 +537,32 @@ Static files: `GET /uploads/avatars/:file`.
 
 ## 10. Rate limiting
 
-These use express-rate-limit with an in-memory store and return a `429` with code `RATE_LIMITED` and a `Retry-After` header.
+These use express-rate-limit with an in-memory store and return a `429` with code `RATE_LIMITED`, a `Retry-After` header and the standard `RateLimit` / `RateLimit-Policy` headers. Every request counts toward a limit, whatever its outcome.
 
-| Scope                         | Limit                    | Key             |
-| ----------------------------- | ------------------------ | --------------- |
-| POST `/auth/login`            | 5 / 15 min               | IP + identifier |
-| POST `/auth/reactivate`       | 5 / 15 min               | IP + email      |
-| POST `/auth/register`         | 5 / hour                 | IP              |
-| POST `/auth/forgot-password`  | 3 / hour, plus 10 / hour | IP + email; IP  |
-| POST `/auth/reset-password`   | 10 / 15 min              | IP              |
-| POST `/auth/verify-email`     | 10 / 15 min              | IP              |
-| POST `/auth/refresh`          | 60 / 15 min              | IP              |
-| POST `/posts`                 | 30 / 15 min              | user            |
-| Likes and follows             | 120 / 15 min             | user            |
-| PUT `/me/avatar`              | 10 / hour                | user            |
-| PATCH `/me/email`             | 5 / hour                 | user            |
-| POST `/me/email/verification` | 3 / hour                 | user            |
-| All other `/api`              | 300 / 15 min             | user or IP      |
+| Scope                          | Limit                    | Key             |
+| ------------------------------ | ------------------------ | --------------- |
+| POST `/auth/login`             | 5 / 15 min               | IP + identifier |
+| POST `/auth/reactivate`        | 5 / 15 min               | IP + email      |
+| POST `/auth/register`          | 5 / hour                 | IP              |
+| POST `/auth/forgot-password`   | 3 / hour, plus 10 / hour | IP + email; IP  |
+| POST `/auth/reset-password`    | 10 / 15 min              | IP              |
+| POST `/auth/verify-email`      | 10 / 15 min              | IP              |
+| POST `/auth/refresh`           | 60 / 15 min              | IP              |
+| POST `/posts`                  | 30 / 15 min              | user            |
+| Like, unlike, follow, unfollow | 120 / 15 min, shared     | user            |
+| PUT `/me/avatar`               | 10 / hour                | user            |
+| PATCH `/me/email`              | 5 / hour                 | user            |
+| POST `/me/email/verification`  | 3 / hour                 | user            |
+| All `/api` but `/health`       | 300 / 15 min             | user or IP      |
 
-Limits can be configured through env and are relaxed in the test environment.
+- The global limit applies on top of a route's own limit.
+- Keys:
+  - "IP + identifier" and "IP + email" use the raw body field, trimmed and lowercased.
+  - "User" limits run after `requireAuth`.
+  - "User or IP" (global) runs before any route. It uses the user of a valid Bearer access token (checked by signature and expiry only) and otherwise the IP.
+- IPv6 addresses are grouped by /56 subnet. Behind a reverse proxy, set `TRUST_PROXY` so the client IP comes from `X-Forwarded-For`.
+- Each limit can be overridden through env as `RATE_LIMIT_<SCOPE>=<requests>/<window>` (section 13).
+- Tests run with the real limits. Every limiter's store is emptied before each test, as the database is truncated.
 
 ## 11. Frontend
 
@@ -682,6 +689,13 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - `MAIL_FROM="Odin <no-reply@odin.local>"`
 - `RESET_TOKEN_TTL=30m`
 - `VERIFY_TOKEN_TTL=24h`
+- `TRUST_PROXY=0` (the number of proxy hops to trust for the client IP; 0 trusts none)
+- Rate limit overrides (section 10), as `<requests>/<window>`:
+  - `RATE_LIMIT_LOGIN=5/15m`, `RATE_LIMIT_REACTIVATE=5/15m`, `RATE_LIMIT_REGISTER=5/1h`;
+  - `RATE_LIMIT_FORGOT_PASSWORD_EMAIL=3/1h`, `RATE_LIMIT_FORGOT_PASSWORD_IP=10/1h`, `RATE_LIMIT_RESET_PASSWORD=10/15m`;
+  - `RATE_LIMIT_VERIFY_EMAIL=10/15m`, `RATE_LIMIT_REFRESH=60/15m`, `RATE_LIMIT_POSTS=30/15m`;
+  - `RATE_LIMIT_LIKES_FOLLOWS=120/15m`, `RATE_LIMIT_AVATAR=10/1h`;
+  - `RATE_LIMIT_EMAIL_CHANGE=5/1h`, `RATE_LIMIT_EMAIL_RESEND=3/1h`, `RATE_LIMIT_GLOBAL=300/15m`.
 
 **Local dev email:** install [Mailpit](https://mailpit.axllent.org) (a single binary) and run `mailpit`. The default SMTP settings above point at it. Every email the app sends shows up in its inbox at http://localhost:8025, and nothing is delivered for real.
 
