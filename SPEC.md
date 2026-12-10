@@ -275,7 +275,7 @@ A user can like any post visible to them, once per post. They can unlike. The po
 - **Current password:** username, email and password changes and deactivation all ask for it. A wrong one gives `400 VALIDATION_ERROR` on the `currentPassword` field, never a `401`, which the client would take for an expired session.
 - **Username change:** requires the current password; the new name follows the registration rules and must be unique (a deactivated account's name stays taken), else `409 CONFLICT` on `username`. The old name is freed immediately. Sending the current name changes nothing.
 - **Email change:** requires the current password. The new address takes effect only once it is verified (5.10).
-- **Password change:** requires the current password; the new one follows the normal password rules (8 characters to 72 bytes) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. It also invalidates any outstanding reset tokens (5.9).
+- **Password change:** requires the current password; the new one follows the normal password rules (8 characters to 72 bytes) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. Once it commits, the user's open sockets are disconnected (section 8), the caller's included; the client reconnects with the new access token. It also invalidates any outstanding reset tokens (5.9).
 - **Blocked users:** a list with unblock buttons.
 - **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt`, revokes all refresh tokens and returns `204`. Once it commits, the user's open sockets are disconnected (section 8), and their access token gets `401` from then on. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged. The refresh cookie can't be cleared from `/me` (its path is `/api/auth`), but it no longer works, so the client's next refresh gets a `401` and clears it.
 - **Reactivation:** a deactivated account can only be restored through the reactivation form or a password reset (5.9), never through a normal login.
@@ -328,7 +328,7 @@ A user who has forgotten their password gets a single-use reset link by email.
    6. if the account is deactivated, clears `deactivatedAt` (a reset reactivates it);
    7. if `emailVerifiedAt` is null, sets it: using the link proves control of that inbox.
 
-   It then sends a "Your Odin password was changed" email and returns `204`. The client redirects to `/login` with a success toast; the user is not signed in automatically.
+   Once it commits, it disconnects the user's open sockets (section 8), sends a "Your Odin password was changed" email and returns `204`. The client redirects to `/login` with a success toast; the user is not signed in automatically.
 
 6. **Unchanged until used:** the current password keeps working until a reset link is actually used, so requesting a reset can't lock anyone out.
 7. **Other invalidation:** a password change in settings or through reactivation also deletes any outstanding reset tokens.
@@ -506,7 +506,8 @@ Static files: `GET /uploads/avatars/:file`.
 
 - **Connection:** the server shares the HTTP server with Express. The handshake carries `auth: { token: accessToken }`, which is verified on connect. Each socket joins room `user:{id}`.
   - On access-token refresh, the client reconnects with the new token.
-  - Deactivating an account (5.8) disconnects that user's open sockets; the client gets `io server disconnect` and doesn't reconnect on its own.
+  - The handshake is the only auth check, so the actions that sign a user out everywhere also close their open sockets: deactivation and password change (5.8), and password reset (5.9). The client gets `io server disconnect` and doesn't reconnect on its own: after a password change it reconnects with the new access token, otherwise it goes to login.
+  - A message larger than 16 KB closes the connection (`maxHttpBufferSize`; the largest real payload, a 100-id subscribe, is about 4 KB).
   - A missing, invalid or expired token, or a deactivated user, makes the connection fail: the client's `connect_error` has `message: "UNAUTHORIZED"` and `data: { code: "UNAUTHORIZED", message }`. The client then refreshes and retries. A server fault during the handshake fails the same way with `INTERNAL_ERROR`.
   - Unverified users can connect (5.10).
 - **Server → client events:**
@@ -563,6 +564,7 @@ These use express-rate-limit with an in-memory store and return a `429` with cod
 - IPv6 addresses are grouped by /56 subnet. Behind a reverse proxy, set `TRUST_PROXY` so the client IP comes from `X-Forwarded-For`.
 - Each limit can be overridden through env as `RATE_LIMIT_<SCOPE>=<requests>/<window>` (section 13).
 - Tests run with the real limits. Every limiter's store is emptied before each test, as the database is truncated.
+- socket.io events aren't rate limited in v1. A `post:subscribe` costs one indexed query and can't put a socket in more than 100 post rooms, and connecting needs a valid access token.
 
 ## 11. Frontend
 
@@ -667,12 +669,18 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - Tokens are random, stored only as hashes, single-use, bound to one address, and expire after 24 hours.
   - A new address only replaces the current one after its link is clicked, and the old address is notified of the request. Combined with the current-password requirement, a hijacked session can't silently move the account to an attacker's inbox.
   - The verify endpoint needs no auth, but a token can only ever verify the address it was issued for.
-- `helmet` sets security headers.
+- `helmet` sets security headers on every response (API, avatars and errors) with its defaults: a same-origin CSP, `Cross-Origin-Resource-Policy: same-origin`, HSTS, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN`.
+- Every `/api` response is sent with `Cache-Control: no-store`, since responses are per-user and some carry access tokens. Avatars keep their long-lived `immutable` cache header.
+- socket.io messages are capped at 16 KB (section 8). The socket.io server sends no CORS headers; sockets authenticate with a token in the handshake, never a cookie, so a cross-site page can't open one as the user.
 - CORS is not needed in dev (proxy). In prod, serve the SPA from the same origin.
 - The refresh cookie is `SameSite=Strict` and path-scoped, and the refresh endpoint only returns an access token in the body, which mitigates CSRF.
 - All authorization checks (visibility, blocks, ownership) live in each feature's `*.service.ts`, not in routes or controllers. The visibility rules are defined once, in `core/visibility.ts`.
 - Post content is rendered as plain text. Newlines are preserved, URLs are auto-linked with `rel="noopener noreferrer nofollow"`, and there is no HTML.
 - Secrets come from `.env`. `.env.example` is committed.
+- Accepted risks in v1:
+  - An access token stays valid for the rest of its 15-minute lifetime after a sign-out everywhere. Refresh tokens and sockets end at once.
+  - socket.io events aren't rate limited (section 10).
+  - `npm audit` reports a ReDoS advisory in `effect`, which Prisma's CLI and config loader use. It never handles request input, and the only fix offered downgrades Prisma to 6.
 
 ## 13. Configuration
 
@@ -821,7 +829,7 @@ Each step covers one feature: roughly one feature folder or one `core/` module, 
   - the `requireVerified` gate on the gated routes.
 - **A15b. Email change (5.10 item 6):** `PATCH /me/email` with pending addresses, the notice to the old address, and `DELETE /me/email/pending`.
 - **A16. Rate limiting:** every limit in section 10.
-- **A17. Hardening:** helmet and a security review.
+- **A17. Hardening:** helmet, `Cache-Control: no-store` on the API, the socket message cap, closing sockets on password change and reset, and a security review (accepted risks in section 12).
 
 **Milestone:** the API is feature-complete and all the API and socket tests in section 14 pass.
 
