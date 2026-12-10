@@ -1,9 +1,23 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
+import { resetClientState } from '@/shared/api/client';
+import { setSession } from '@/shared/api/session';
+import { server } from './server';
+
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+});
 
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
+  setSession(null);
+  resetClientState();
+});
+
+afterAll(() => {
+  server.close();
 });
 
 // jsdom has HTMLDialogElement but not its modal methods; mimic the `open` state they toggle.

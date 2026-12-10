@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
+import { aCurrentUser } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
 
 describe('routes', () => {
@@ -9,16 +10,44 @@ describe('routes', () => {
     ['/search', 'Search'],
     ['/notifications', 'Notifications'],
     ['/settings', 'Settings'],
-  ])('renders %s as the %s page', (path, title) => {
-    renderRoute(path);
+  ])('renders %s as the %s page when signed in', async (path, title) => {
+    renderRoute(path, { signedInAs: aCurrentUser() });
 
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+  });
+
+  test('shows a loading state while the session is restored', () => {
+    renderRoute('/', { signedInAs: aCurrentUser() });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+  });
+
+  test.each(['/', '/settings', '/nope'])(
+    'sends a signed-out visitor from %s to /login',
+    async (path) => {
+      const { router } = renderRoute(path);
+
+      expect(await screen.findByRole('heading', { name: 'Log in to Odin' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+      expect(router.state.location.state).toEqual({ from: path });
+    },
+  );
+
+  test.each([
+    ['a missing from', null],
+    ['an absolute URL', { from: 'https://evil.example' }],
+    ['a protocol-relative URL', { from: '//evil.example' }],
+  ])('sends a signed-in user on an auth page home given %s', async (_label, state) => {
+    const { router } = renderRoute({ pathname: '/login', state }, { signedInAs: aCurrentUser() });
+
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
+    expect(router.state.location.pathname).toBe('/');
   });
 
   test('renders a not-found page with a way home for unknown paths', async () => {
-    const { router } = renderRoute('/nope/really');
+    const { router } = renderRoute('/nope/really', { signedInAs: aCurrentUser() });
 
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Go home' }));
     expect(router.state.location.pathname).toBe('/');
   });

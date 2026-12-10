@@ -1,21 +1,33 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
+import { aCurrentUser } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
-import { NAV_ITEMS } from './navItems';
+import { server } from '@/test/server';
+import { navItems } from './navItems';
+
+const ALICE = aCurrentUser({ username: 'alice', displayName: 'Alice Liddell' });
+
+async function renderSignedIn(path: string) {
+  const result = renderRoute(path, { signedInAs: ALICE });
+  await screen.findByRole('navigation', { name: 'Main' });
+  return result;
+}
 
 describe('AppLayout', () => {
-  test('renders every main nav link inside one navigation landmark', () => {
-    renderRoute('/');
+  test('renders every main nav link, Profile included, inside one navigation landmark', async () => {
+    await renderSignedIn('/');
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    for (const { label, to } of NAV_ITEMS) {
+    for (const { label, to } of navItems(ALICE.username)) {
       expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('href', to);
     }
+    expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/alice');
   });
 
-  test('marks only the current page as active', () => {
-    renderRoute('/notifications');
+  test('marks only the current page as active', async () => {
+    await renderSignedIn('/notifications');
 
     expect(screen.getByRole('link', { name: 'Notifications' })).toHaveAttribute(
       'aria-current',
@@ -24,15 +36,15 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
   });
 
-  test('renders the route inside the main landmark', () => {
-    renderRoute('/search');
+  test('renders the route inside the main landmark', async () => {
+    await renderSignedIn('/search');
 
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { name: 'Search' })).toBeInTheDocument();
   });
 
   test('navigates between pages from the nav', async () => {
-    const { router } = renderRoute('/');
+    const { router } = await renderSignedIn('/');
 
     await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
 
@@ -40,10 +52,45 @@ describe('AppLayout', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  test('offers a skip link to the main content', () => {
-    renderRoute('/');
+  test('offers a skip link to the main content', async () => {
+    await renderSignedIn('/');
 
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
+  });
+
+  test('shows the signed-in user in the sidebar account block', async () => {
+    await renderSignedIn('/');
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByText('Alice Liddell')).toBeInTheDocument();
+    expect(within(nav).getByText('@alice')).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  });
+
+  test('offers Log out in the mobile top bar too', async () => {
+    await renderSignedIn('/');
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  });
+
+  test('logging out ends the session and lands on the login page', async () => {
+    let loggedOut = false;
+    server.use(
+      http.post('/api/auth/logout', () => {
+        loggedOut = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { router } = await renderSignedIn('/search');
+
+    await userEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Log out' }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Log in to Odin' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    expect(loggedOut).toBe(true);
   });
 });
