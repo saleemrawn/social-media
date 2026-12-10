@@ -350,9 +350,10 @@ A user proves they control their email address by clicking a single-use link. Un
    - Everything else stays allowed: reading, settings, avatar, block/unblock, unlike/unfollow, notifications and the socket connection.
 3. **Verify page:**
    - `/verify-email` reads the token and then removes it from the address bar (`history.replaceState`).
-   - It works whether or not the user is signed in, so a link opened on another device still works.
-   - It calls `POST /auth/verify-email { token }`. On success it shows an "Email verified" toast. A signed-in user is sent to `/` and the current user is refetched; anyone else is sent to `/login`.
-   - On failure it explains that the link is invalid or expired, and offers a resend button if the user is signed in.
+   - It works whether or not the user is signed in, so a link opened on another device still works. It sits outside both route guards and always uses the signed-out layout.
+   - It waits for the session to be restored, then calls `POST /auth/verify-email { token }` once (the token is single-use, so StrictMode's second effect run must not send it again). On success it shows an "Email verified" toast. A signed-in user gets the current user refetched (`GET /me`) and is sent to `/`; anyone else is sent to `/login`.
+   - Without a token, or after `400 INVALID_VERIFICATION_TOKEN`, it explains that the link is invalid or expired. After a `409` it shows the API's message. Any other failure (network, rate limit) offers "Try again" with the same token.
+   - On failure it also offers a resend button, if the user is signed in and has something to verify (an unverified email or a pending one).
 4. **`POST /auth/verify-email { token }`** needs no auth and runs in one transaction:
    1. look up the token by hash;
    2. reject it if it's missing, used or expired → `400 INVALID_VERIFICATION_TOKEN`;
@@ -609,7 +610,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - Live like counts and edits are merged into the post state held by the list hook.
 - The composer has a live character counter (280, counted in code points), and the submit button is disabled when the content is empty or over the limit.
 - Email verification (5.10):
-  - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email".
+  - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email". A resend answered with `409` (nothing to verify, e.g. verified on another device) refetches the current user, which hides the banner.
   - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
   - Settings → Account shows the email's status: a "Verified" badge, or "Unverified · Resend". A pending change shows "Pending: {pendingEmail}" with Resend and Cancel.
 - Forms validate on the client with the small validator functions in `packages/shared` (e.g. `validateUsername`, `validatePassword`), which use the same constants as the API. Server `VALIDATION_ERROR` and `CONFLICT` details are mapped back onto form fields, because the server stays the source of truth.
