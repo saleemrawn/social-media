@@ -76,6 +76,11 @@ export interface ChangeUsernameRequest {
   currentPassword: string;
 }
 
+/** POST /me/deactivate */
+export interface DeactivateRequest {
+  currentPassword: string;
+}
+
 /** GET /users/search returns at most this many users (spec section 7). */
 export const USER_SEARCH_MAX_RESULTS = 20;
 export const USER_SEARCH_QUERY_MAX_LENGTH = 50;

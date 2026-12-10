@@ -53,3 +53,10 @@ export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
 }
+
+/** POST /auth/reactivate: restores a deactivated account and sets a new password (spec 5.8). */
+export interface ReactivateRequest {
+  email: string;
+  currentPassword: string;
+  newPassword: string;
+}
