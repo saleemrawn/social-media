@@ -302,9 +302,10 @@ A user who has forgotten their password gets a single-use reset link by email.
    - The login page has a "Forgot password?" link to `/forgot-password`. The form asks for **email** and **username**.
    - `POST /auth/forgot-password { email, username }` always returns `200 { message: "If an account matches, we've emailed a reset link." }`. This applies whether or not anything matches, so the endpoint can't be used to discover accounts.
    - The email is sent without awaiting it, so response time doesn't reveal a match either.
+   - Both fields are only checked for presence (`400 VALIDATION_ERROR` if missing or empty), as in reactivation: a malformed value simply matches nothing.
 2. **On a match** (both values belong to the same account, compared case-insensitively; deactivated accounts included):
    - The match uses the account's current `email`, verified or not, so a user who never verified isn't locked out. A `pendingEmail` (5.10) never matches and never receives reset links.
-   - delete that user's previous unused tokens;
+   - delete that user's previous tokens (unused ones, and the expired or used ones of item 8);
    - create 256 random bits (base64url) and store only the SHA-256 hash, with a 30-minute expiry;
    - email the link `${APP_URL}/reset-password?token=…`.
 3. **Email content:**
@@ -315,14 +316,17 @@ A user who has forgotten their password gets a single-use reset link by email.
    - `/reset-password` reads the token and then removes it from the address bar (`history.replaceState`).
    - It shows **new password** and **confirm password** fields. The match is checked on the client; the normal password rules apply (8 characters to 72 bytes).
    - The page is served with `Referrer-Policy: no-referrer` (the helmet default), so the token doesn't leak to other sites.
-5. **`POST /auth/reset-password { token, newPassword }`** runs in one transaction:
-   1. look up the token by hash;
-   2. reject it if it's missing, used or expired → `400 INVALID_RESET_TOKEN`;
-   3. set the new bcrypt hash;
-   4. mark the token as used and delete the user's other reset tokens;
-   5. revoke **all** refresh tokens (sign out everywhere);
-   6. if the account is deactivated, clear `deactivatedAt` (a reset reactivates it);
-   7. if `emailVerifiedAt` is null, set it: using the link proves control of that inbox.
+5. **`POST /auth/reset-password { token, newPassword }`:** `newPassword` follows the normal password rules only; it needn't differ from the current one, which the user has forgotten. The API:
+   1. looks up the token by hash;
+   2. rejects it if it's missing, used or expired → `400 INVALID_RESET_TOKEN`. This runs before the new password is hashed, so a bad link costs no bcrypt work.
+
+   Then, in one transaction, it:
+
+   3. claims the token: marks it as used only if it is still unused and unexpired (a concurrent reset with the same token gets the same `400`), and deletes the user's other reset tokens;
+   4. sets the new bcrypt hash;
+   5. revokes **all** refresh tokens (sign out everywhere);
+   6. if the account is deactivated, clears `deactivatedAt` (a reset reactivates it);
+   7. if `emailVerifiedAt` is null, sets it: using the link proves control of that inbox.
 
    It then sends a "Your Odin password was changed" email and returns `204`. The client redirects to `/login` with a success toast; the user is not signed in automatically.
 
@@ -682,7 +686,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - **API:** Vitest + Supertest against a dedicated test database (`DATABASE_URL_TEST`). Migrations are applied once per run and tables are truncated between tests. Test factories in `apps/api/test/` use Faker for default field values; tests override the fields they assert on, and each test file seeds Faker so failures can be reproduced. Coverage:
   - auth (register, login, refresh rotation, reuse detection, logout, deactivate)
   - reactivation: success sets the new password; wrong email or password gives 401; an active account gives the generic 401; a new password equal to the current one is rejected; the old password stops working
-  - password reset, with a capturing mail transport (nodemailer `jsonTransport` or an in-memory stub injected via `core/mail`):
+  - password reset, with a capturing mail transport (an in-memory stub installed through `setMailTransport` from `core/mail` before every test, so no test opens an SMTP connection):
     - the same generic 200 for a match, a wrong username and an unknown email;
     - an email is sent only on a match;
     - a token works once, and an expired token is rejected;
