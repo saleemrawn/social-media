@@ -60,3 +60,20 @@ export interface ReactivateRequest {
   currentPassword: string;
   newPassword: string;
 }
+
+/** POST /auth/forgot-password: both must belong to the same account (spec 5.9). */
+export interface ForgotPasswordRequest {
+  email: string;
+  username: string;
+}
+
+/** POST /auth/forgot-password always answers with this generic message. */
+export interface ForgotPasswordResponse {
+  message: string;
+}
+
+/** POST /auth/reset-password: `token` comes from the emailed reset link. */
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
+}
