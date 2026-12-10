@@ -368,15 +368,20 @@ A user proves they control their email address by clicking a single-use link. Un
    - The link goes to `pendingEmail` if one is set, otherwise to `email` if it is unverified.
    - If there is nothing to verify it returns `409 CONFLICT`; otherwise `204`.
 6. **Email change** (`PATCH /me/email { email, currentPassword }`):
-   - It requires the current password. If another account already uses the address → `409 CONFLICT`.
-   - **If the current email is unverified** (e.g. a typo at sign-up): `email` is replaced directly, old verification tokens are deleted, and a new link is sent to the new address. The old address was never proven, so nothing is lost.
+   - It requires the current password. The new address is normalised and follows the registration rules.
+   - If another account's `email` (deactivated accounts included) is the address → `409 CONFLICT` on `email`. Another account's `pendingEmail` doesn't block it: whichever account verifies first gets the address.
+   - It needs no verification (it isn't behind `requireVerified`), so an unverified user can fix a typo.
+   - **If the current email is unverified** (e.g. a typo at sign-up):
+     - `email` is replaced directly, old verification tokens and outstanding reset tokens are deleted, and a new link is sent to the new address;
+     - the old address was never proven, so nothing is lost and no notice is sent.
    - **If the current email is verified:**
-     - the new address is stored as `pendingEmail` and a verification link is sent to it;
+     - the new address is stored as `pendingEmail` and a verification link is sent to it, replacing any earlier link;
      - the old address gets a notice: "A change of your Odin email to {new} was requested. If this wasn't you, change your password.";
-     - `email` stays in use for login and password reset until the new address is verified.
-   - Submitting the current address again clears `pendingEmail` and deletes its tokens.
+     - `email` stays in use for login and password reset until the new address is verified;
+     - submitting the pending address again sends a fresh link and a fresh notice.
+   - Submitting the current address again clears `pendingEmail` and deletes its tokens. Nothing is mailed, and an unverified user's link to their current address keeps working.
    - The response is `200 { email, pendingEmail, emailVerified }`.
-   - `DELETE /me/email/pending` cancels a pending change and deletes its tokens (`204`).
+   - `DELETE /me/email/pending` cancels a pending change and deletes its tokens (`204`, also when nothing is pending).
 7. **Email content:**
    - plain-text and simple HTML versions;
    - the username, the link and the expiry time;
