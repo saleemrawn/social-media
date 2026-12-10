@@ -3,7 +3,7 @@ import { body, matchedData } from 'express-validator';
 import request from 'supertest';
 import { describe, expect, test } from 'vitest';
 import { errorHandler } from './errorHandler.js';
-import { sharedRule, validate } from './validate.js';
+import { requiredString, sharedRule, validate } from './validate.js';
 
 function buildApp() {
   const app = express();
@@ -73,6 +73,38 @@ describe('sharedRule', () => {
     expect(res.status).toBe(400);
     expect((res.body as { error: { details: unknown } }).error.details).toEqual([
       { field: 'word', message: 'No digits allowed' },
+    ]);
+  });
+});
+
+describe('requiredString', () => {
+  function appWithField() {
+    const app = express();
+    app.use(express.json());
+    app.post('/field', requiredString('title', 'Title').trim(), validate, (req, res) => {
+      res.json(matchedData(req));
+    });
+    app.use(errorHandler);
+    return app;
+  }
+
+  test('passes a string on to the rest of the chain', async () => {
+    const res = await request(appWithField()).post('/field').send({ title: ' Odin ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ title: 'Odin' });
+  });
+
+  test.each([
+    ['missing', {}, 'Title is required'],
+    ['not a string', { title: 7 }, 'Title must be a string'],
+    ['null', { title: null }, 'Title must be a string'],
+  ])('responds 400 with one message when the field is %s', async (_case, body, message) => {
+    const res = await request(appWithField()).post('/field').send(body);
+
+    expect(res.status).toBe(400);
+    expect((res.body as { error: { details: unknown } }).error.details).toEqual([
+      { field: 'title', message },
     ]);
   });
 });

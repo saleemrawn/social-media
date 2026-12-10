@@ -1,8 +1,19 @@
-import type { Me, UpdateMeRequest } from '@odin/shared';
-import { prisma } from '../../core/db.js';
+import type { ChangeUsernameRequest, CurrentUser, Me, UpdateMeRequest } from '@odin/shared';
+import { isUniqueViolation, prisma } from '../../core/db.js';
+import { AppError } from '../../core/errors.js';
+import { CURRENT_USER_SELECT, toCurrentUser } from '../../core/userDto.js';
+import { assertCurrentPassword } from '../auth/index.js';
 import { acceptAllFollowRequests } from '../follows/index.js';
 import { publishNotifications } from '../notifications/index.js';
 import { ME_SELECT, toMe } from './users.mapper.js';
+
+const USERNAME_TAKEN_MESSAGE = 'That username is taken';
+
+function usernameTaken(): AppError {
+  return new AppError('CONFLICT', USERNAME_TAKEN_MESSAGE, [
+    { field: 'username', message: USERNAME_TAKEN_MESSAGE },
+  ]);
+}
 
 /** GET /me. Users are never hard-deleted and `requireAuth` has just loaded this one. */
 export async function getMe(userId: string): Promise<Me> {
@@ -27,4 +38,27 @@ export async function updateMe(userId: string, changes: UpdateMeRequest): Promis
   });
   await publishNotifications(accepted);
   return toMe(row);
+}
+
+/**
+ * PATCH /me/username (spec 5.8). The unique index decides whether the name is free, so a
+ * deactivated account's name stays reserved and a concurrent claim can't slip through. The old
+ * name is free as soon as this commits. Sending the current name changes nothing.
+ */
+export async function changeUsername(
+  userId: string,
+  { username, currentPassword }: ChangeUsernameRequest,
+): Promise<CurrentUser> {
+  await assertCurrentPassword(userId, currentPassword);
+  try {
+    const row = await prisma.user.update({
+      where: { id: userId },
+      data: { username },
+      select: CURRENT_USER_SELECT,
+    });
+    return toCurrentUser(row);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw usernameTaken();
+    throw error;
+  }
 }

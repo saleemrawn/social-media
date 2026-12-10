@@ -1,6 +1,11 @@
 import type { ValidationErrorDetail } from '@odin/shared';
 import type { RequestHandler } from 'express';
-import { validationResult, type CustomValidator, type ValidationError } from 'express-validator';
+import {
+  body,
+  validationResult,
+  type CustomValidator,
+  type ValidationError,
+} from 'express-validator';
 import { AppError } from '../errors.js';
 
 /** A `packages/shared` form check: returns an error message, or null when the value is valid. */
@@ -13,6 +18,17 @@ export function sharedRule(check: SharedValidator): CustomValidator {
     if (problem) throw new Error(problem);
     return true;
   };
+}
+
+/** A required string body field; later rules in the chain can assume `typeof value === 'string'`. */
+export function requiredString(field: string, label: string) {
+  return body(field)
+    .exists()
+    .withMessage(`${label} is required`)
+    .bail()
+    .isString()
+    .withMessage(`${label} must be a string`)
+    .bail();
 }
 
 function toDetail(error: ValidationError): ValidationErrorDetail {

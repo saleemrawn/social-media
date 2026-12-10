@@ -1,4 +1,4 @@
-import type { AuthResponse, RegisterRequest } from '@odin/shared';
+import type { AuthResponse, ChangePasswordRequest, RegisterRequest } from '@odin/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { config } from '../../core/config.js';
@@ -63,4 +63,9 @@ export async function logout(req: Request, res: Response): Promise<void> {
   await authService.logout(readRefreshCookie(req));
   clearRefreshCookie(res);
   res.sendStatus(204);
+}
+
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  const input = matchedData<ChangePasswordRequest>(req);
+  sendSession(res, 200, await authService.changePassword(authUser(req), input));
 }

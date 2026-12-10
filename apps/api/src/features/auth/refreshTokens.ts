@@ -91,3 +91,11 @@ export async function revokeRefreshToken(token: string): Promise<void> {
     data: { revokedAt: new Date() },
   });
 }
+
+/** Revokes every live refresh token of a user: signs them out everywhere (password change). */
+export async function revokeAllRefreshTokens(db: Db, userId: string): Promise<void> {
+  await db.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}

@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import { body, matchedData } from 'express-validator';
 import { sharedRule } from '../../core/middleware/validate.js';
 import { AppError } from '../../core/errors.js';
+import { currentPasswordField, usernameField } from '../auth/index.js';
 
 const NO_UPDATE_FIELD_MESSAGE = 'Provide displayName, bio or isPrivate';
 
@@ -40,3 +41,6 @@ export const requireUpdateField: RequestHandler = (req, _res, next) => {
     { field: 'body', message: NO_UPDATE_FIELD_MESSAGE },
   ]);
 };
+
+/** PATCH /me/username: the register rules for the name, plus the current password. */
+export const changeUsernameValidators = [usernameField(), currentPasswordField()];

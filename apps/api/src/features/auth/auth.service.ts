@@ -1,6 +1,7 @@
 import {
   normalizeEmail,
   normalizeUsername,
+  type ChangePasswordRequest,
   type CurrentUser,
   type RegisterRequest,
   type ValidationErrorDetail,
@@ -10,10 +11,12 @@ import { isUniqueViolation, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
 import type { AuthUser } from '../../core/passport.js';
 import { CURRENT_USER_SELECT, toCurrentUser, type CurrentUserSource } from '../../core/userDto.js';
+import { assertCurrentPassword } from './currentPassword.js';
 import { checkPassword, hashPassword } from './passwords.js';
 import {
   invalidSession,
   issueRefreshToken,
+  revokeAllRefreshTokens,
   revokeRefreshToken,
   rotateRefreshToken,
 } from './refreshTokens.js';
@@ -115,4 +118,24 @@ export async function refresh(refreshToken: string | undefined): Promise<AuthSes
 
 export async function logout(refreshToken: string | undefined): Promise<void> {
   if (refreshToken) await revokeRefreshToken(refreshToken);
+}
+
+/**
+ * PATCH /me/password (spec 5.8). The refresh cookie never reaches /me, so the caller's own session
+ * can't be told apart: every refresh token is revoked and the caller gets a new session instead.
+ */
+export async function changePassword(
+  user: AuthUser,
+  input: ChangePasswordRequest,
+): Promise<AuthSession> {
+  await assertCurrentPassword(user.id, input.currentPassword);
+  const passwordHash = await hashPassword(input.newPassword);
+
+  const refreshToken = await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await revokeAllRefreshTokens(tx, user.id);
+    // Build step A14 also deletes outstanding password reset tokens here (spec 5.9).
+    return issueRefreshToken(tx, user.id);
+  });
+  return session(user, refreshToken.token);
 }
