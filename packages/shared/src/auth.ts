@@ -47,3 +47,9 @@ export interface LoginRequest {
   identifier: string;
   password: string;
 }
+
+/** PATCH /me/password: `newPassword` must differ from `currentPassword`. */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}

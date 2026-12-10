@@ -70,6 +70,12 @@ export interface UpdateMeRequest {
   isPrivate?: boolean;
 }
 
+/** PATCH /me/username */
+export interface ChangeUsernameRequest {
+  username: string;
+  currentPassword: string;
+}
+
 /** GET /users/search returns at most this many users (spec section 7). */
 export const USER_SEARCH_MAX_RESULTS = 20;
 export const USER_SEARCH_QUERY_MAX_LENGTH = 50;
