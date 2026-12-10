@@ -343,7 +343,7 @@ A user proves they control their email address by clicking a single-use link. Un
    - The API creates a verification token: 256 random bits (base64url), with only the SHA-256 hash stored, bound to `email`, with a 24-hour expiry.
    - It emails the link `${APP_URL}/verify-email?token=…`. The email is sent without awaiting it, as in 5.9.
 2. **Soft gate:**
-   - The `requireVerified` middleware runs after `requireAuth`. If `emailVerifiedAt` is null it returns `403 EMAIL_NOT_VERIFIED`.
+   - The `requireVerified` middleware runs after `requireAuth` and before the route's validators, so an unverified user gets `403 EMAIL_NOT_VERIFIED` (when `emailVerifiedAt` is null) even for an invalid body.
    - It guards `POST /posts` (posts and replies), `PATCH /posts/:id`, `POST /posts/:id/like` and `POST /users/:username/follow`.
    - Everything else stays allowed: reading, settings, avatar, block/unblock, unlike/unfollow, notifications and the socket connection.
 3. **Verify page:**
@@ -356,7 +356,7 @@ A user proves they control their email address by clicking a single-use link. Un
    2. reject it if it's missing, used or expired → `400 INVALID_VERIFICATION_TOKEN`;
    3. reject it with the same error if `token.email` is neither the user's `email` nor their `pendingEmail` (it was superseded);
    4. if the token is for `pendingEmail`:
-      - if another account now uses that address → `409 CONFLICT`;
+      - if another account now uses that address → `409 CONFLICT`. Nothing changes and the token stays unused;
       - otherwise set `email = pendingEmail`, clear `pendingEmail`, and delete any outstanding reset tokens;
    5. set `emailVerifiedAt` to now;
    6. mark the token as used and delete the user's other verification tokens.
@@ -798,9 +798,9 @@ Each step covers one feature: roughly one feature folder or one `core/` module, 
 
 - **A15. Email verification (5.10):**
   - a verification email on register;
-  - verify and resend;
-  - the `requireVerified` gate on the gated routes;
-  - `PATCH /me/email` with pending addresses, and cancelling a pending change.
+  - verify (including a token issued for a `pendingEmail`) and resend;
+  - the `requireVerified` gate on the gated routes.
+- **A15b. Email change (5.10 item 6):** `PATCH /me/email` with pending addresses, the notice to the old address, and `DELETE /me/email/pending`.
 - **A16. Rate limiting:** every limit in section 10.
 - **A17. Hardening:** helmet and a security review.
 
