@@ -6,7 +6,12 @@ import {
 } from '@odin/shared';
 import { config } from '../../core/config.js';
 import { prisma } from '../../core/db.js';
-import { passwordChangedEmail, passwordResetEmail, sendMailSafely } from '../../core/mail/index.js';
+import {
+  appLink,
+  passwordChangedEmail,
+  passwordResetEmail,
+  sendMailSafely,
+} from '../../core/mail/index.js';
 import { hashPassword } from './passwords.js';
 import { revokeAllRefreshTokens } from './refreshTokens.js';
 import { claimResetToken, findUsableResetToken, issueResetToken } from './resetTokens.js';
@@ -15,12 +20,6 @@ import { claimResetToken, findUsableResetToken, issueResetToken } from './resetT
 export const FORGOT_PASSWORD_MESSAGE = "If an account matches, we've emailed a reset link.";
 
 const RESET_PAGE_PATH = '/reset-password';
-
-function resetLink(token: string): string {
-  const url = new URL(RESET_PAGE_PATH, config.appUrl);
-  url.searchParams.set('token', token);
-  return url.toString();
-}
 
 /**
  * POST /auth/forgot-password (spec 5.9). Emails a reset link when the email and username belong
@@ -40,7 +39,7 @@ export async function requestPasswordReset(input: ForgotPasswordRequest): Promis
     passwordResetEmail({
       to: user.email,
       username: user.username,
-      link: resetLink(token),
+      link: appLink(RESET_PAGE_PATH, token),
       expiresInMs: config.resetTokenTtlMs,
     }),
   );

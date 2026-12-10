@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { config } from '../config.js';
 import {
+  appLink,
+  emailVerificationEmail,
   formatDuration,
   passwordChangedEmail,
   passwordResetEmail,
@@ -89,6 +91,56 @@ describe('passwordChangedEmail', () => {
   test.each(['text', 'html'] as const)('the %s part names the account', (part) => {
     expect(mail[part]).toContain('@ada');
     expect(mail[part]).toContain('password');
+  });
+});
+
+describe('appLink', () => {
+  test('builds a page URL on APP_URL with the token as a query parameter', () => {
+    const url = new URL(appLink('/verify-email', 'abc_123-XYZ'));
+
+    expect(url.origin).toBe(new URL(config.appUrl).origin);
+    expect(url.pathname).toBe('/verify-email');
+    expect(url.searchParams.get('token')).toBe('abc_123-XYZ');
+  });
+});
+
+describe('emailVerificationEmail', () => {
+  const mail = emailVerificationEmail({
+    to: 'ada@example.com',
+    username: 'ada',
+    link: 'http://localhost:5173/verify-email?token=abc_123-XYZ',
+    expiresInMs: 24 * HOUR_MS,
+  });
+
+  test('is addressed to the account and has a subject', () => {
+    expect(mail.to).toBe('ada@example.com');
+    expect(mail.subject).toBe('Verify your Odin email');
+  });
+
+  test.each(['text', 'html'] as const)(
+    'the %s part has the username, link, expiry and ignore line',
+    (part) => {
+      const body = mail[part];
+      expect(body).toContain('@ada');
+      expect(body).toContain('http://localhost:5173/verify-email?token=abc_123-XYZ');
+      expect(body).toContain('24 hours');
+      expect(body).toContain(
+        "If you didn't create an Odin account or request this change, ignore this email.",
+      );
+    },
+  );
+
+  test('escapes HTML in the values it interpolates', () => {
+    const escaped = emailVerificationEmail({
+      to: 'ada@example.com',
+      username: '<b>ada</b>',
+      link: 'http://localhost:5173/verify-email?token=a&b="c"',
+      expiresInMs: 24 * HOUR_MS,
+    });
+
+    expect(escaped.html).toContain('@&lt;b&gt;ada&lt;/b&gt;');
+    expect(escaped.html).toContain('token=a&amp;b=&quot;c&quot;');
+    expect(escaped.html).not.toContain('<b>ada</b>');
   });
 });
 

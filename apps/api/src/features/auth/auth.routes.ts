@@ -10,6 +10,7 @@ import {
   reactivateValidators,
   registerValidators,
   resetPasswordValidators,
+  verifyEmailValidators,
 } from './auth.validators.js';
 import { LOCAL_STRATEGY, registerLocalStrategy } from './localStrategy.js';
 
@@ -31,5 +32,6 @@ authRouter.post(
 authRouter.post('/reactivate', reactivateValidators, validate, controller.reactivate);
 authRouter.post('/forgot-password', forgotPasswordValidators, validate, controller.forgotPassword);
 authRouter.post('/reset-password', resetPasswordValidators, validate, controller.resetPassword);
+authRouter.post('/verify-email', verifyEmailValidators, validate, controller.verifyEmail);
 authRouter.post('/refresh', controller.refresh);
 authRouter.post('/logout', controller.logout);

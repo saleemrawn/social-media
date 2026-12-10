@@ -6,6 +6,7 @@ import type {
   ReactivateRequest,
   RegisterRequest,
   ResetPasswordRequest,
+  VerifyEmailRequest,
 } from '@odin/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { matchedData } from 'express-validator';
@@ -13,6 +14,7 @@ import { config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import * as authService from './auth.service.js';
+import * as emailVerification from './emailVerification.js';
 import * as passwordReset from './passwordReset.js';
 
 const REFRESH_COOKIE = 'refresh_token';
@@ -91,5 +93,15 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 
 export async function resetPassword(req: Request, res: Response): Promise<void> {
   await passwordReset.resetPassword(matchedData<ResetPasswordRequest>(req));
+  res.sendStatus(204);
+}
+
+export async function verifyEmail(req: Request, res: Response): Promise<void> {
+  await emailVerification.verifyEmail(matchedData<VerifyEmailRequest>(req));
+  res.sendStatus(204);
+}
+
+export async function resendVerification(req: Request, res: Response): Promise<void> {
+  await emailVerification.resendVerification(authUser(req));
   res.sendStatus(204);
 }

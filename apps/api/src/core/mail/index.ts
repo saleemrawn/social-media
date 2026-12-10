@@ -1,3 +1,4 @@
+export { appLink } from './links.js';
 export {
   sendMail,
   sendMailSafely,
@@ -6,4 +7,9 @@ export {
   type MailTransport,
   type OutgoingMail,
 } from './mailer.js';
-export { formatDuration, passwordChangedEmail, passwordResetEmail } from './templates.js';
+export {
+  emailVerificationEmail,
+  formatDuration,
+  passwordChangedEmail,
+  passwordResetEmail,
+} from './templates.js';

@@ -90,6 +90,13 @@ export const forgotPasswordValidators = [
     .withMessage('Username is required'),
 ];
 
+/** POST /auth/verify-email (spec 5.10): an unknown token gets INVALID_VERIFICATION_TOKEN. */
+export const verifyEmailValidators = [
+  requiredString('token', 'Verification token')
+    .notEmpty()
+    .withMessage('Verification token is required'),
+];
+
 /**
  * POST /auth/reset-password (spec 5.9). The user has forgotten the current password, so the new
  * one only has to follow the normal password rules.

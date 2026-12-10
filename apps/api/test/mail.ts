@@ -4,8 +4,6 @@ import {
   type MailTransport,
 } from '../src/core/mail/index.js';
 
-const RESET_TOKEN_PATTERN = /\/reset-password\?token=([\w-]+)/;
-
 let outbox: readonly AddressedMail[] = [];
 
 /**
@@ -30,9 +28,19 @@ export function sentMail(): readonly AddressedMail[] {
   return outbox;
 }
 
+/** The raw token in a mail's link to `pagePath` (e.g. `/reset-password`). */
+function tokenFrom(mail: AddressedMail, pagePath: string): string {
+  const token = new RegExp(`${pagePath}\\?token=([\\w-]+)`).exec(mail.text)?.[1];
+  if (!token) throw new Error(`No ${pagePath} link in mail "${mail.subject}"`);
+  return token;
+}
+
 /** The raw token in a password reset email's link. */
 export function resetTokenFrom(mail: AddressedMail): string {
-  const token = RESET_TOKEN_PATTERN.exec(mail.text)?.[1];
-  if (!token) throw new Error(`No reset link in mail "${mail.subject}"`);
-  return token;
+  return tokenFrom(mail, '/reset-password');
+}
+
+/** The raw token in an email verification link. */
+export function verificationTokenFrom(mail: AddressedMail): string {
+  return tokenFrom(mail, '/verify-email');
 }

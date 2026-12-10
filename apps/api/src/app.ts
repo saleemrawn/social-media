@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { config } from './core/config.js';
 import { errorHandler, notFoundHandler } from './core/middleware/errorHandler.js';
 import { passport } from './core/passport.js';
-import { authRouter, passwordRouter } from './features/auth/index.js';
+import { authRouter, emailRouter, passwordRouter } from './features/auth/index.js';
 import { blocksRouter, myBlocksRouter } from './features/blocks/index.js';
 import { feedRouter } from './features/feed/index.js';
 import { followRequestsRouter, followsRouter } from './features/follows/index.js';
@@ -41,6 +41,7 @@ export function createApp(): Express {
   api.use('/auth', authRouter);
   api.use('/feed', feedRouter);
   api.use('/me/blocks', myBlocksRouter);
+  api.use('/me/email', emailRouter);
   api.use('/me/follow-requests', followRequestsRouter);
   api.use('/me/password', passwordRouter);
   api.use('/me', meRouter);

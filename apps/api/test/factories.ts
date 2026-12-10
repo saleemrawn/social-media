@@ -131,3 +131,24 @@ export function createResetToken(userId: string, overrides: ResetTokenOverrides 
     },
   });
 }
+
+export type VerificationTokenOverrides = Partial<
+  Pick<Prisma.EmailVerificationTokenUncheckedCreateInput, 'expiresAt' | 'usedAt'>
+>;
+
+/** An outstanding verification token row for `email`; usable links come through the API. */
+export function createVerificationToken(
+  userId: string,
+  email: string,
+  overrides: VerificationTokenOverrides = {},
+) {
+  return prisma.emailVerificationToken.create({
+    data: {
+      userId,
+      email,
+      tokenHash: faker.string.hexadecimal({ length: 64, casing: 'lower', prefix: '' }),
+      expiresAt: new Date(Date.now() + config.verifyTokenTtlMs),
+      ...overrides,
+    },
+  });
+}

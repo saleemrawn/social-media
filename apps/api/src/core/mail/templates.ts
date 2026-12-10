@@ -85,3 +85,21 @@ export function passwordChangedEmail(input: PasswordChangedEmailInput): Outgoing
     paragraph("If this wasn't you, request a new reset link from the sign-in page straight away."),
   ]);
 }
+
+export interface EmailVerificationEmailInput {
+  readonly to: string;
+  readonly username: string;
+  readonly link: string;
+  readonly expiresInMs: number;
+}
+
+/** The verification link (spec 5.10): the username, the link and its expiry. */
+export function emailVerificationEmail(input: EmailVerificationEmailInput): OutgoingMail {
+  return compose(input.to, 'Verify your Odin email', [
+    paragraph(`Hi @${input.username},`),
+    paragraph('Confirm this email address for your Odin account with this link:'),
+    linkParagraph(input.link),
+    paragraph(`This link expires in ${formatDuration(input.expiresInMs)} and works only once.`),
+    paragraph("If you didn't create an Odin account or request this change, ignore this email."),
+  ]);
+}

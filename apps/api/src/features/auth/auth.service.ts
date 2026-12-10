@@ -21,7 +21,9 @@ import {
   revokeRefreshToken,
   rotateRefreshToken,
 } from './refreshTokens.js';
+import { sendVerificationEmail } from './emailVerification.js';
 import { deleteResetTokens } from './resetTokens.js';
+import { issueVerificationToken } from './verificationTokens.js';
 
 /** Also used by reactivation (spec 5.8), so neither endpoint reveals which part was wrong. */
 export const INVALID_CREDENTIALS_MESSAGE = 'Invalid username, email or password';
@@ -75,13 +77,18 @@ export async function register(input: RegisterRequest): Promise<AuthSession> {
   const passwordHash = await hashPassword(input.password);
 
   try {
-    const { user, refresh } = await prisma.$transaction(async (tx) => {
+    const { user, refresh, verificationToken } = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: { username, email, passwordHash, displayName: input.displayName },
       });
-      return { user: created, refresh: await issueRefreshToken(tx, created.id) };
+      return {
+        user: created,
+        refresh: await issueRefreshToken(tx, created.id),
+        verificationToken: await issueVerificationToken(tx, created.id, email),
+      };
     });
-    // Email verification (spec 5.10) is wired up in build step A15.
+    // The account starts unverified (spec 5.10); the link is mailed once the token has committed.
+    sendVerificationEmail({ to: email, username, token: verificationToken });
     return session(user, refresh.token);
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;

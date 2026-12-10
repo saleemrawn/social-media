@@ -10,9 +10,9 @@ import {
   updateMeValidators,
 } from './me.validators.js';
 
-// The email routes arrive in build step A15, and the PUT /avatar rate limiter (spec section 10)
-// in A16. /me/follow-requests, /me/blocks and /me/password are the follows, blocks and auth
-// features' own routers, mounted ahead of this one in app.ts.
+// The PUT /avatar rate limiter (spec section 10) arrives in build step A16. /me/follow-requests,
+// /me/blocks, /me/email and /me/password are the follows, blocks and auth features' own routers,
+// mounted ahead of this one in app.ts.
 export const meRouter = Router();
 
 meRouter.use(requireAuth);
