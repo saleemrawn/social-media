@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { validatePassword, validatePasswordConfirmation } from '@odin/shared';
 import { ApiError } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
@@ -9,6 +9,7 @@ import { resetPassword } from '../api';
 import { AuthLink } from '../components/AuthLink';
 import { FormError } from '../components/FormError';
 import { RecoveryHeading } from '../components/RecoveryHeading';
+import { useLinkToken } from '../useLinkToken';
 
 type Field = 'newPassword' | 'confirmPassword';
 
@@ -28,27 +29,9 @@ function isInvalidToken(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'INVALID_RESET_TOKEN';
 }
 
-/**
- * Reads the token from the emailed link once, then strips it from the address bar (a `replace`
- * navigation, i.e. `history.replaceState`), so it stays out of history and later referrers.
- * The route element stays mounted, so the token survives in state.
- */
-function useResetToken(): string | null {
-  const [searchParams] = useSearchParams();
-  const [token] = useState(() => searchParams.get('token') || null);
-  const navigate = useNavigate();
-  const isTokenInUrl = searchParams.has('token');
-
-  useEffect(() => {
-    if (isTokenInUrl) void navigate({ search: '' }, { replace: true });
-  }, [isTokenInUrl, navigate]);
-
-  return token;
-}
-
 /** Sets a new password with the token from a reset link (spec 5.9); the user then logs in. */
 export function ResetPasswordPage() {
-  const token = useResetToken();
+  const token = useLinkToken();
   const [isLinkRejected, setIsLinkRejected] = useState(false);
   const navigate = useNavigate();
 

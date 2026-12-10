@@ -9,4 +9,6 @@ export { LoginPage } from './pages/LoginPage';
 export { ReactivatePage } from './pages/ReactivatePage';
 export { RegisterPage } from './pages/RegisterPage';
 export { ResetPasswordPage } from './pages/ResetPasswordPage';
+export { VerifyEmailBanner } from './components/VerifyEmailBanner';
+export { VerifyEmailPage } from './pages/VerifyEmailPage';
 export { useAuth, useCurrentUser } from './useAuth';

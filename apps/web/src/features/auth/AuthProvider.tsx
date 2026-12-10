@@ -30,6 +30,13 @@ async function logout(): Promise<void> {
   }
 }
 
+async function refreshCurrentUser(): Promise<void> {
+  const user = await authApi.fetchCurrentUser();
+  const session = getSession();
+  // A sign-out while the request was in flight wins: never revive a cleared session.
+  if (session) setSession({ ...session, user });
+}
+
 function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
@@ -63,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register,
     reactivate,
     logout,
+    refreshCurrentUser,
   };
 
   return <AuthContext value={value}>{children}</AuthContext>;

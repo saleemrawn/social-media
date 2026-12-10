@@ -8,6 +8,7 @@ import {
   RegisterPage,
   RequireAuth,
   ResetPasswordPage,
+  VerifyEmailPage,
 } from '@/features/auth';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
@@ -15,7 +16,7 @@ import { PlaceholderPage } from './PlaceholderPage';
 
 /**
  * Route table (spec section 11). Each placeholder is replaced by its feature's page in the
- * step that builds it. B4 adds `/verify-email` (signed in or out); B7 adds `/:username` (and its follow lists), which must stay below the
+ * step that builds it. B7 adds `/:username` (and its follow lists), which must stay below the
  * fixed paths.
  */
 export const routes: RouteObject[] = [
@@ -33,6 +34,11 @@ export const routes: RouteObject[] = [
         ],
       },
     ],
+  },
+  {
+    // Signed in or out (spec 5.10): a link opened on another device must still work.
+    element: <AuthLayout />,
+    children: [{ path: 'verify-email', element: <VerifyEmailPage /> }],
   },
   {
     element: <RequireAuth />,

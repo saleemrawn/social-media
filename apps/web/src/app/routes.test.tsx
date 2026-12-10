@@ -29,6 +29,18 @@ describe('routes', () => {
     expect(router.state.location.pathname).toBe(path);
   });
 
+  test.each([
+    ['a signed-out visitor', undefined],
+    ['a signed-in user', aCurrentUser()],
+  ])('renders /verify-email for %s without redirecting', async (_label, signedInAs) => {
+    const { router } = renderRoute('/verify-email', { signedInAs });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Verify your email' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/verify-email');
+  });
+
   test('shows a loading state while the session is restored', () => {
     renderRoute('/', { signedInAs: aCurrentUser() });
 

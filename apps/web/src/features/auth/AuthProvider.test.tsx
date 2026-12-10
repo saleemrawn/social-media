@@ -15,11 +15,15 @@ vi.mock('@/shared/ui/toast', () => ({
 }));
 
 function Probe() {
-  const { status, user, login, logout } = useAuth();
+  const { status, user, login, logout, refreshCurrentUser } = useAuth();
   return (
     <>
       <p>status: {status}</p>
       <p>user: {user?.username ?? 'none'}</p>
+      <p>verified: {String(user?.emailVerified ?? false)}</p>
+      <button type="button" onClick={() => void refreshCurrentUser()}>
+        refetch
+      </button>
       <button type="button" onClick={() => void login({ identifier: 'bob', password: 'secret12' })}>
         log in
       </button>
@@ -136,6 +140,26 @@ describe('AuthProvider actions', () => {
     await api.get('/feed').catch(() => undefined);
 
     expect(await screen.findByText('status: anonymous')).toBeInTheDocument();
+  });
+
+  test('refreshCurrentUser refetches the user and keeps the access token', async () => {
+    const session = anAuthResponse({ user: aCurrentUser({ emailVerified: false }) });
+    mockSignedIn(session);
+    server.use(
+      http.get('/api/me', () =>
+        HttpResponse.json({ ...aCurrentUser({ emailVerified: true }), bio: 'Down the hole' }),
+      ),
+    );
+    renderProvider();
+    await screen.findByText('verified: false');
+
+    await userEvent.click(screen.getByRole('button', { name: 'refetch' }));
+
+    expect(await screen.findByText('verified: true')).toBeInTheDocument();
+    expect(getSession()).toEqual({
+      accessToken: session.accessToken,
+      user: aCurrentUser({ emailVerified: true }),
+    });
   });
 
   test('picks up a session set elsewhere, e.g. after a password change', async () => {

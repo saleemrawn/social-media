@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router';
-import { LogoutButton, useCurrentUser } from '@/features/auth';
+import { LogoutButton, useCurrentUser, VerifyEmailBanner } from '@/features/auth';
 import { Avatar, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { navItems } from './navItems';
@@ -102,6 +102,7 @@ export function AppLayout() {
           'border-zinc-200 dark:border-zinc-800',
         )}
       >
+        <VerifyEmailBanner />
         <Outlet />
       </main>
     </div>

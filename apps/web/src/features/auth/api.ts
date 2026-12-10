@@ -1,11 +1,14 @@
 import type {
   AuthResponse,
+  CurrentUser,
   ForgotPasswordRequest,
   ForgotPasswordResponse,
   LoginRequest,
+  Me,
   ReactivateRequest,
   RegisterRequest,
   ResetPasswordRequest,
+  VerifyEmailRequest,
 } from '@odin/shared';
 import { api } from '@/shared/api';
 
@@ -37,4 +40,21 @@ export function forgotPassword(input: ForgotPasswordRequest): Promise<ForgotPass
 /** Sets a new password with an emailed token; the user then logs in (spec 5.9). */
 export function resetPassword(input: ResetPasswordRequest): Promise<void> {
   return api.post<undefined>('/auth/reset-password', input, NO_RETRY);
+}
+
+/** Verifies the address an emailed token was issued for; needs no session (spec 5.10). */
+export function verifyEmail(input: VerifyEmailRequest): Promise<void> {
+  return api.post<undefined>('/auth/verify-email', input, NO_RETRY);
+}
+
+/** Emails a new verification link; `409 CONFLICT` when there is nothing to verify (spec 5.10). */
+export function resendVerificationEmail(): Promise<void> {
+  return api.post<undefined>('/me/email/verification');
+}
+
+/** The signed-in user as the session holds it: `GET /me` without the profile-only `bio`. */
+export async function fetchCurrentUser(): Promise<CurrentUser> {
+  const { id, username, displayName, avatarUrl, isPrivate, email, emailVerified, pendingEmail } =
+    await api.get<Me>('/me');
+  return { id, username, displayName, avatarUrl, isPrivate, email, emailVerified, pendingEmail };
 }

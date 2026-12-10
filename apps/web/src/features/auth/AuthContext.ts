@@ -13,6 +13,8 @@ export interface AuthContextValue {
   reactivate: (input: ReactivateRequest) => Promise<void>;
   /** Always signs out locally, even when the request fails. */
   logout: () => Promise<void>;
+  /** Refetches the signed-in user (e.g. after verifying an email), keeping the access token. */
+  refreshCurrentUser: () => Promise<void>;
 }
 
 /** Provided by `AuthProvider`; read it with `useAuth`. */
