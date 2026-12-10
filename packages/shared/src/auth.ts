@@ -77,3 +77,8 @@ export interface ResetPasswordRequest {
   token: string;
   newPassword: string;
 }
+
+/** POST /auth/verify-email: `token` comes from the emailed verification link (spec 5.10). */
+export interface VerifyEmailRequest {
+  token: string;
+}
