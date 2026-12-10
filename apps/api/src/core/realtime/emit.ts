@@ -23,6 +23,15 @@ export function isUserConnected(userId: string): boolean {
 }
 
 /**
+ * Closes every socket of `userId`, e.g. once their account is deactivated: the handshake only
+ * checks the account when a socket connects. The client gets `io server disconnect` and doesn't
+ * reconnect on its own. A no-op when realtime isn't attached.
+ */
+export function disconnectUser(userId: string): void {
+  getRealtime()?.in(userRoom(userId)).disconnectSockets(true);
+}
+
+/**
  * Awaits a realtime push, logging instead of throwing when it fails. Pushes run after the action
  * has committed (spec section 8), so a failure must never fail the request; the client catches
  * up on its next fetch.

@@ -5,14 +5,14 @@ import { avatarUpload } from './avatar.upload.js';
 import * as controller from './me.controller.js';
 import {
   changeUsernameValidators,
+  deactivateValidators,
   requireUpdateField,
   updateMeValidators,
 } from './me.validators.js';
 
-// The rest of /me arrives in later build steps: deactivate in A13 and email in A15. The PUT
-// /avatar rate limiter (spec section 10) comes in A16. /me/follow-requests, /me/blocks and
-// /me/password are the follows, blocks and auth features' own routers, mounted ahead of this one
-// in app.ts.
+// The email routes arrive in build step A15, and the PUT /avatar rate limiter (spec section 10)
+// in A16. /me/follow-requests, /me/blocks and /me/password are the follows, blocks and auth
+// features' own routers, mounted ahead of this one in app.ts.
 export const meRouter = Router();
 
 meRouter.use(requireAuth);
@@ -21,3 +21,4 @@ meRouter.patch('/', updateMeValidators, validate, requireUpdateField, controller
 meRouter.patch('/username', changeUsernameValidators, validate, controller.changeUsername);
 meRouter.put('/avatar', avatarUpload, controller.uploadAvatar);
 meRouter.delete('/avatar', controller.deleteAvatar);
+meRouter.post('/deactivate', deactivateValidators, validate, controller.deactivate);

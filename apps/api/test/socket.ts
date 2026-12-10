@@ -112,3 +112,16 @@ export function collectEvents<E extends EventName>(
   socket.on(event, listener as never);
   return received;
 }
+
+/** Resolves with the reason once `socket` is disconnected, or rejects after a timeout. */
+export function disconnection(socket: ClientSocket): Promise<Socket.DisconnectReason> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('Timed out waiting for "disconnect"'));
+    }, EVENT_TIMEOUT_MS);
+    socket.once('disconnect', (reason) => {
+      clearTimeout(timer);
+      resolve(reason);
+    });
+  });
+}

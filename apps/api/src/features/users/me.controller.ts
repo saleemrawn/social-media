@@ -1,10 +1,15 @@
-import type { ChangeUsernameRequest, UpdateMeRequest } from '@odin/shared';
+import type { ChangeUsernameRequest, DeactivateRequest, UpdateMeRequest } from '@odin/shared';
 import type { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import { invalidAvatar } from './avatar.js';
 import { removeAvatar, setAvatar } from './avatar.service.js';
-import { changeUsername as changeUsernameOf, getMe, updateMe } from './me.service.js';
+import {
+  changeUsername as changeUsernameOf,
+  deactivate as deactivateUser,
+  getMe,
+  updateMe,
+} from './me.service.js';
 
 export async function show(req: Request, res: Response): Promise<void> {
   res.json(await getMe(authUser(req).id));
@@ -26,4 +31,13 @@ export async function deleteAvatar(req: Request, res: Response): Promise<void> {
 
 export async function changeUsername(req: Request, res: Response): Promise<void> {
   res.json(await changeUsernameOf(authUser(req).id, matchedData<ChangeUsernameRequest>(req)));
+}
+
+/**
+ * The refresh cookie can't be cleared from here (its path is /api/auth), but every refresh token
+ * is revoked, so the client's next refresh gets a 401 and that clears it.
+ */
+export async function deactivate(req: Request, res: Response): Promise<void> {
+  await deactivateUser(authUser(req).id, matchedData<DeactivateRequest>(req));
+  res.sendStatus(204);
 }

@@ -4,7 +4,7 @@ import { validate } from '../../core/middleware/validate.js';
 import { authenticate } from '../../core/passport.js';
 import * as controller from './auth.controller.js';
 import { INVALID_CREDENTIALS_MESSAGE } from './auth.service.js';
-import { loginValidators, registerValidators } from './auth.validators.js';
+import { loginValidators, reactivateValidators, registerValidators } from './auth.validators.js';
 import { LOCAL_STRATEGY, registerLocalStrategy } from './localStrategy.js';
 
 // Rate limiters are added in build step A16 (spec section 10).
@@ -22,5 +22,6 @@ authRouter.post(
   authenticate(LOCAL_STRATEGY, INVALID_CREDENTIALS_MESSAGE),
   controller.login,
 );
+authRouter.post('/reactivate', reactivateValidators, validate, controller.reactivate);
 authRouter.post('/refresh', controller.refresh);
 authRouter.post('/logout', controller.logout);

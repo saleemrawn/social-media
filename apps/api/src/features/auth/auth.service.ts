@@ -3,6 +3,7 @@ import {
   normalizeUsername,
   type ChangePasswordRequest,
   type CurrentUser,
+  type ReactivateRequest,
   type RegisterRequest,
   type ValidationErrorDetail,
 } from '@odin/shared';
@@ -33,6 +34,18 @@ export interface AuthSession {
 
 function session(user: CurrentUserSource, refreshToken: string): AuthSession {
   return { accessToken: signAccessToken(user.id), refreshToken, user: toCurrentUser(user) };
+}
+
+function invalidCredentials(): AppError {
+  return new AppError('UNAUTHORIZED', INVALID_CREDENTIALS_MESSAGE);
+}
+
+/** A sign-in candidate: the CurrentUser fields plus what the credential checks need. */
+function findAccount(where: { email: string } | { username: string }) {
+  return prisma.user.findUnique({
+    where,
+    select: { ...CURRENT_USER_SELECT, passwordHash: true, deactivatedAt: true },
+  });
 }
 
 /** Throws 409 CONFLICT naming each field whose value another account already holds. */
@@ -90,10 +103,7 @@ export async function verifyCredentials(
   const where = trimmed.includes('@')
     ? { email: normalizeEmail(trimmed) }
     : { username: normalizeUsername(trimmed) };
-  const user = await prisma.user.findUnique({
-    where,
-    select: { ...CURRENT_USER_SELECT, passwordHash: true, deactivatedAt: true },
-  });
+  const user = await findAccount(where);
 
   const isPasswordValid = await checkPassword(password, user?.passwordHash);
   if (!user || !isPasswordValid) return null;
@@ -133,6 +143,33 @@ export async function changePassword(
 
   const refreshToken = await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await revokeAllRefreshTokens(tx, user.id);
+    // Build step A14 also deletes outstanding password reset tokens here (spec 5.9).
+    return issueRefreshToken(tx, user.id);
+  });
+  return session(user, refreshToken.token);
+}
+
+/**
+ * POST /auth/reactivate (spec 5.8): restores a deactivated account with a new password and signs
+ * it in. An unknown email, a wrong password and an account that isn't deactivated all get the
+ * same 401, and the password is checked in every case, so neither the answer nor its timing
+ * reveals which accounts are deactivated.
+ */
+export async function reactivate(input: ReactivateRequest): Promise<AuthSession> {
+  const user = await findAccount({ email: normalizeEmail(input.email) });
+  const isPasswordValid = await checkPassword(input.currentPassword, user?.passwordHash);
+  if (!user || !isPasswordValid || !user.deactivatedAt) throw invalidCredentials();
+  const passwordHash = await hashPassword(input.newPassword);
+
+  const refreshToken = await prisma.$transaction(async (tx) => {
+    // Matching the checked hash and the deactivation makes a concurrent reactivation (or, from
+    // A14, a password reset) win the race outright instead of both setting a password.
+    const { count } = await tx.user.updateMany({
+      where: { id: user.id, passwordHash: user.passwordHash, deactivatedAt: { not: null } },
+      data: { passwordHash, deactivatedAt: null },
+    });
+    if (count === 0) throw invalidCredentials();
     await revokeAllRefreshTokens(tx, user.id);
     // Build step A14 also deletes outstanding password reset tokens here (spec 5.9).
     return issueRefreshToken(tx, user.id);

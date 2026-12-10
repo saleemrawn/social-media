@@ -1,8 +1,15 @@
-import type { ChangeUsernameRequest, CurrentUser, Me, UpdateMeRequest } from '@odin/shared';
+import type {
+  ChangeUsernameRequest,
+  CurrentUser,
+  DeactivateRequest,
+  Me,
+  UpdateMeRequest,
+} from '@odin/shared';
 import { isUniqueViolation, prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
+import { disconnectUser } from '../../core/realtime/index.js';
 import { CURRENT_USER_SELECT, toCurrentUser } from '../../core/userDto.js';
-import { assertCurrentPassword } from '../auth/index.js';
+import { assertCurrentPassword, revokeAllRefreshTokens } from '../auth/index.js';
 import { acceptAllFollowRequests } from '../follows/index.js';
 import { publishNotifications } from '../notifications/index.js';
 import { ME_SELECT, toMe } from './users.mapper.js';
@@ -61,4 +68,22 @@ export async function changeUsername(
     if (isUniqueViolation(error)) throw usernameTaken();
     throw error;
   }
+}
+
+/**
+ * POST /me/deactivate (spec 5.8): hides the account and everything in it (5.1) and signs it out
+ * everywhere. Nothing is deleted and the username stays reserved. `requireAuth` turns away the
+ * access token from now on, and open sockets are closed once this commits, since the handshake
+ * only checks the account on connect.
+ */
+export async function deactivate(
+  userId: string,
+  { currentPassword }: DeactivateRequest,
+): Promise<void> {
+  await assertCurrentPassword(userId, currentPassword);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { deactivatedAt: new Date() } });
+    await revokeAllRefreshTokens(tx, userId);
+  });
+  disconnectUser(userId);
 }

@@ -10,6 +10,7 @@ import {
   connect,
   connectAs,
   disconnectClients,
+  disconnection,
   nextEvent,
   startTestServer,
   subscribe,
@@ -19,6 +20,7 @@ import { config } from '../config.js';
 import { prisma } from '../db.js';
 import {
   closeRealtime,
+  disconnectUser,
   emitToPostSubscribers,
   emitToUser,
   isUserConnected,
@@ -151,6 +153,23 @@ describe('user rooms', () => {
     expect(isUserConnected(bob.id)).toBe(false);
   });
 
+  test('disconnectUser closes every socket of that user and no one else', async () => {
+    const [alice, bob] = await Promise.all([createUser(), createUser()]);
+    const aliceTab1 = await connectAs(testServer.url, alice);
+    const aliceTab2 = await connectAs(testServer.url, alice);
+    const bobSocket = await connectAs(testServer.url, bob);
+    const tab1Closed = disconnection(aliceTab1);
+    const tab2Closed = disconnection(aliceTab2);
+
+    disconnectUser(alice.id);
+
+    await expect(tab1Closed).resolves.toBe('io server disconnect');
+    await expect(tab2Closed).resolves.toBe('io server disconnect');
+    expect(isUserConnected(alice.id)).toBe(false);
+    expect(bobSocket.connected).toBe(true);
+    expect(isUserConnected(bob.id)).toBe(true);
+  });
+
   test('emits are no-ops and nobody is connected once realtime is closed', async () => {
     const user = await createUser();
     await connectAs(testServer.url, user);
@@ -161,6 +180,7 @@ describe('user rooms', () => {
     expect(() =>
       emitToUser(user.id, REALTIME_EVENTS.NOTIFICATION_UNREAD_COUNT, { count: 1 }),
     ).not.toThrow();
+    expect(() => disconnectUser(user.id)).not.toThrow();
   });
 });
 

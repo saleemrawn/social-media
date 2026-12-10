@@ -44,3 +44,6 @@ export const requireUpdateField: RequestHandler = (req, _res, next) => {
 
 /** PATCH /me/username: the register rules for the name, plus the current password. */
 export const changeUsernameValidators = [usernameField(), currentPasswordField()];
+
+/** POST /me/deactivate */
+export const deactivateValidators = [currentPasswordField()];

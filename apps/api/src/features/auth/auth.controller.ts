@@ -1,4 +1,9 @@
-import type { AuthResponse, ChangePasswordRequest, RegisterRequest } from '@odin/shared';
+import type {
+  AuthResponse,
+  ChangePasswordRequest,
+  ReactivateRequest,
+  RegisterRequest,
+} from '@odin/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { config } from '../../core/config.js';
@@ -47,6 +52,10 @@ export async function register(req: Request, res: Response): Promise<void> {
 export async function login(req: Request, res: Response): Promise<void> {
   // passport-local has already checked the credentials and set req.user.
   sendSession(res, 200, await authService.startSession(authUser(req)));
+}
+
+export async function reactivate(req: Request, res: Response): Promise<void> {
+  sendSession(res, 200, await authService.reactivate(matchedData<ReactivateRequest>(req)));
 }
 
 export async function refresh(req: Request, res: Response): Promise<void> {
