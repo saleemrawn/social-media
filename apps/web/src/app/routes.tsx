@@ -13,6 +13,7 @@ import {
 import { HomePage } from '@/features/feed';
 import { ThreadPage } from '@/features/posts';
 import { FollowListPage, ProfilePage } from '@/features/profile';
+import { SearchPage } from '@/features/search';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PlaceholderPage } from './PlaceholderPage';
@@ -49,7 +50,7 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
           { index: true, element: <HomePage /> },
-          { path: 'search', element: <PlaceholderPage title="Search" /> }, // B8
+          { path: 'search', element: <SearchPage /> },
           { path: 'notifications', element: <PlaceholderPage title="Notifications" /> }, // B10
           { path: 'settings', element: <PlaceholderPage title="Settings" /> }, // B13–B16
           { path: 'post/:id', element: <ThreadPage /> },
