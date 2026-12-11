@@ -603,12 +603,15 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - AppLayout: the sidebar ends in an account block (avatar, display name, `@username`, Log out). Below `md`, a top bar holds the brand and Log out. Profile (`/{username}`) is a nav item.
 - `shared/realtime/SocketContext`: one socket per session. It reconnects on token change and exposes `subscribe`/`unsubscribe` hooks.
 - Hooks:
-  - `usePaginatedList(fetcher)` handles cursor paging, infinite scroll with IntersectionObserver, and loading/error states.
+  - `usePaginatedList(fetcher)` handles cursor paging and loading/error states. Its items are unique by id, and `prepend` puts a post just published at the top. `useInfiniteScroll` loads the next page when a sentinel after the list comes within 400px of the viewport (IntersectionObserver). A failed first page shows "Try again" in place of the list, and a failed later page keeps the list and shows "Try again" below it.
   - `useResource`.
   - `usePostSubscription(ids)`.
 - Optimistic updates for like/unlike and follow/unfollow are handled by hand, with rollback on error.
 - Live like counts and edits are merged into the post state held by the list hook.
 - The composer has a live character counter (280, counted in code points), and the submit button is disabled when the content is empty or over the limit.
+  - The counter measures the trimmed text, as the API does, and shows the characters left: amber from 20 left, red and negative when over.
+  - A published post shows a "Post published" toast, appears at the top of the feed and clears the composer, and focus returns to the text box. A server `VALIDATION_ERROR` on `content` shows inline; any other failure is a toast, and the text is kept.
+- PostCard: the avatar and name link to `/{username}` (with a `Lock` for a private account), and the time links to `/post/{id}`. Times are compact: "now", "5m", "3h", then "Mar 3", with the year for an earlier year, and the full date and time as a tooltip. An edited post adds "edited · {time}". The reply and like counts are read-only until likes (B9) make the like count a button.
 - Email verification (5.10):
   - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email". A resend answered with `409` (nothing to verify, e.g. verified on another device) refetches the current user, which hides the banner.
   - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
@@ -687,7 +690,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - CORS is not needed in dev (proxy). In prod, serve the SPA from the same origin.
 - The refresh cookie is `SameSite=Strict` and path-scoped, and the refresh endpoint only returns an access token in the body, which mitigates CSRF.
 - All authorization checks (visibility, blocks, ownership) live in each feature's `*.service.ts`, not in routes or controllers. The visibility rules are defined once, in `core/visibility.ts`.
-- Post content is rendered as plain text. Newlines are preserved, URLs are auto-linked with `rel="noopener noreferrer nofollow"`, and there is no HTML.
+- Post content is rendered as plain text. Newlines are preserved, URLs are auto-linked with `rel="noopener noreferrer nofollow"`, and there is no HTML. Only `http://` and `https://` URLs are linked. Trailing punctuation and an unbalanced `)` stay outside the link.
 - Secrets come from `.env`. `.env.example` is committed.
 - Accepted risks in v1:
   - An access token stays valid for the rest of its 15-minute lifetime after a sign-out everywhere. Refresh tokens and sockets end at once.
