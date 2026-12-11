@@ -85,5 +85,27 @@ export interface DeactivateRequest {
 export const USER_SEARCH_MAX_RESULTS = 20;
 export const USER_SEARCH_QUERY_MAX_LENGTH = 50;
 
+const BYTES_PER_MB = 1024 * 1024;
+
 /** Largest avatar upload accepted, before processing (spec section 9). */
-export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+export const AVATAR_MAX_BYTES = 2 * BYTES_PER_MB;
+/** The multipart field PUT /me/avatar reads the file from. */
+export const AVATAR_FIELD = 'avatar';
+/** The image types an avatar may be (spec section 9); the API checks the bytes, not this label. */
+export const AVATAR_MIME_TYPES: readonly string[] = Object.freeze([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+/**
+ * A client-side check of a chosen file's declared type and size, before uploading it. The API
+ * still checks the real type by its magic bytes.
+ */
+export function validateAvatarFile(file: { type: string; size: number }): string | null {
+  if (!AVATAR_MIME_TYPES.includes(file.type)) return 'Avatar must be a JPEG, PNG or WebP image';
+  if (file.size > AVATAR_MAX_BYTES) {
+    return `Avatar must be at most ${AVATAR_MAX_BYTES / BYTES_PER_MB} MB`;
+  }
+  return null;
+}

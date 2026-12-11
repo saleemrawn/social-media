@@ -1,7 +1,7 @@
-import { AVATAR_MAX_BYTES } from '@odin/shared';
+import { AVATAR_FIELD, AVATAR_MAX_BYTES } from '@odin/shared';
 import type { RequestHandler } from 'express';
 import multer from 'multer';
-import { AVATAR_FIELD, invalidAvatar } from './avatar.js';
+import { invalidAvatar } from './avatar.js';
 
 const BYTES_PER_MB = 1024 * 1024;
 /** Enough for a browser's or curl's part headers (Content-Disposition, Content-Type). */

@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import {
+  AVATAR_MAX_BYTES,
+  AVATAR_MIME_TYPES,
   BIO_MAX_LENGTH,
   DISPLAY_NAME_MAX_LENGTH,
   RESERVED_USERNAMES,
   USERNAME_MAX_LENGTH,
   isReservedUsername,
   normalizeUsername,
+  validateAvatarFile,
   validateBio,
   validateDisplayName,
   validateUsername,
@@ -85,5 +88,27 @@ describe('validateBio', () => {
 
   test('rejects a bio over the limit', () => {
     expect(validateBio('a'.repeat(BIO_MAX_LENGTH + 1))).toMatch(/160 characters/);
+  });
+});
+
+describe('validateAvatarFile', () => {
+  test.each(AVATAR_MIME_TYPES)('accepts a %s image', (type) => {
+    expect(validateAvatarFile({ type, size: 1024 })).toBeNull();
+  });
+
+  test('rejects another type', () => {
+    expect(validateAvatarFile({ type: 'image/gif', size: 1024 })).toBe(
+      'Avatar must be a JPEG, PNG or WebP image',
+    );
+  });
+
+  test('accepts a file of exactly the maximum size', () => {
+    expect(validateAvatarFile({ type: 'image/png', size: AVATAR_MAX_BYTES })).toBeNull();
+  });
+
+  test('rejects a file one byte over the maximum', () => {
+    expect(validateAvatarFile({ type: 'image/png', size: AVATAR_MAX_BYTES + 1 })).toBe(
+      'Avatar must be at most 2 MB',
+    );
   });
 });

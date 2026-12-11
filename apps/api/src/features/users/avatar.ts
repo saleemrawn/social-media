@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { AVATAR_FIELD } from '@odin/shared';
 import sharp from 'sharp';
 import { config } from '../../core/config.js';
 import { AppError } from '../../core/errors.js';
 
 /** Avatar processing and storage (spec section 9). */
 
-export const AVATAR_FIELD = 'avatar';
 const AVATAR_SIZE_PX = 400;
 /** Stored paths are relative to UPLOAD_DIR, so `avatars/…` is served as `/uploads/avatars/…`. */
 const AVATAR_DIR = 'avatars';
