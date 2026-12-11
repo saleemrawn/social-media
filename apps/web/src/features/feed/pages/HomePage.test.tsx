@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import type { Paginated, PostDTO } from '@odin/shared';
+import { serverConnect, serverPush, subscribedPostIds } from '@/test/fakeSocket';
 import { aCurrentUser, aPost } from '@/test/fixtures';
 import { intersectAll, observedElements } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
@@ -187,5 +188,73 @@ describe('HomePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Post' }));
 
     await waitFor(() => expect(postTexts()).toEqual(['Brand new post', 'First post']));
+  });
+
+  test('subscribes the posts it shows, so their like counts are live', async () => {
+    serveFeed({ '': feedPage([FIRST, SECOND]) });
+    await renderHome();
+    serverConnect();
+
+    await waitFor(() => expect(subscribedPostIds()).toEqual(['p1', 'p2']));
+  });
+});
+
+describe('HomePage new posts banner', () => {
+  const NEW = aPost({ id: 'p9', content: 'Newest post' });
+  const newPostsButton = () => screen.queryByRole('button', { name: /new posts?$/ });
+
+  async function renderConnectedHome() {
+    await renderHome();
+    serverConnect();
+    await waitFor(() => expect(postTexts()).toEqual(['First post']));
+  }
+
+  test('stays hidden until someone the viewer follows posts', async () => {
+    serveFeed({ '': feedPage([FIRST]) });
+    await renderConnectedHome();
+
+    expect(newPostsButton()).not.toBeInTheDocument();
+  });
+
+  test('counts each new post once, and announces the count', async () => {
+    serveFeed({ '': feedPage([FIRST]) });
+    await renderConnectedHome();
+
+    serverPush('feed:new_post', { postId: 'p9', authorId: 'u2' });
+    expect(newPostsButton()).toHaveAccessibleName('1 new post');
+    serverPush('feed:new_post', { postId: 'p9', authorId: 'u2' });
+    serverPush('feed:new_post', { postId: 'p10', authorId: 'u3' });
+
+    expect(newPostsButton()).toHaveAccessibleName('2 new posts');
+    // Inside a polite live region, so a screen reader hears the count change.
+    expect(newPostsButton()!.closest('[role="status"]')).not.toBeNull();
+  });
+
+  test('leaves out a post the feed already shows', async () => {
+    serveFeed({ '': feedPage([FIRST]) });
+    await renderConnectedHome();
+
+    serverPush('feed:new_post', { postId: FIRST.id, authorId: FIRST.author.id });
+
+    expect(newPostsButton()).not.toBeInTheDocument();
+  });
+
+  test('loads the feed again from the top on a click, and moves focus to the heading', async () => {
+    let requests = 0;
+    server.use(
+      http.get('/api/feed', () => {
+        requests += 1;
+        return HttpResponse.json(requests === 1 ? feedPage([FIRST]) : feedPage([NEW, FIRST]));
+      }),
+    );
+    await renderConnectedHome();
+    serverPush('feed:new_post', { postId: NEW.id, authorId: NEW.author.id });
+
+    await userEvent.click(newPostsButton()!);
+
+    await waitFor(() => expect(postTexts()).toEqual(['Newest post', 'First post']));
+    expect(requests).toBe(2);
+    expect(newPostsButton()).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toHaveFocus();
   });
 });

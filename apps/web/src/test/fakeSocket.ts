@@ -1,8 +1,22 @@
 import { act } from '@testing-library/react';
-import type { ErrorCode, RealtimeErrorData, ServerToClientEvents } from '@odin/shared';
+import type {
+  ClientToServerEvents,
+  ErrorCode,
+  PostSubscriptionAck,
+  PostSubscriptionRequest,
+  RealtimeErrorData,
+  ServerToClientEvents,
+} from '@odin/shared';
 import type { AppSocket } from '@/shared/realtime/socket';
 
 type Listener = (...args: never[]) => void;
+
+/** One event the app sent to the server, with its acknowledgement callback. */
+export interface EmittedEvent {
+  event: keyof ClientToServerEvents;
+  payload: PostSubscriptionRequest;
+  ack: (result: PostSubscriptionAck) => void;
+}
 
 /**
  * Stands in for a socket.io client socket in web tests (`setup.ts` mocks `connectSocket` with
@@ -17,6 +31,8 @@ export class FakeSocket {
   isClosedByClient = false;
   /** How many times the app called `connect()` itself. */
   connectCalls = 0;
+  /** What the app sent with `emit`, oldest first. */
+  emitted: readonly EmittedEvent[] = [];
   private listeners = new Map<string, readonly Listener[]>();
 
   constructor(token: string) {
@@ -31,6 +47,15 @@ export class FakeSocket {
   off(event: string, listener: Listener): this {
     const remaining = (this.listeners.get(event) ?? []).filter((each) => each !== listener);
     this.listeners.set(event, remaining);
+    return this;
+  }
+
+  emit(
+    event: EmittedEvent['event'],
+    payload: EmittedEvent['payload'],
+    ack: EmittedEvent['ack'],
+  ): this {
+    this.emitted = [...this.emitted, { event, payload, ack }];
     return this;
   }
 
@@ -125,6 +150,38 @@ export function serverDisconnect(socket = latestSocket()): void {
     socket.active = false;
     socket.connected = false;
     socket.fire('disconnect', 'io server disconnect');
+  });
+}
+
+/** The events named `event` the app sent on `socket`, oldest first. */
+export function emitsOf(
+  event: EmittedEvent['event'],
+  socket = latestSocket(),
+): readonly EmittedEvent[] {
+  return socket.emitted.filter((emitted) => emitted.event === event);
+}
+
+/**
+ * The posts the app has subscribed on `socket`, oldest first, as the server would count
+ * them if it took every request: subscribed ids minus the ones unsubscribed later.
+ */
+export function subscribedPostIds(socket = latestSocket()): readonly string[] {
+  return socket.emitted.reduce<readonly string[]>((ids, { event, payload }) => {
+    const rest = ids.filter((id) => !payload.postIds.includes(id));
+    return event === 'post:subscribe' ? [...rest, ...payload.postIds] : rest;
+  }, []);
+}
+
+/** The server answers the latest `event` the app sent with `result`. */
+export function ackLast(
+  event: EmittedEvent['event'],
+  result: PostSubscriptionAck,
+  socket = latestSocket(),
+): void {
+  const last = emitsOf(event, socket).at(-1);
+  if (!last) throw new Error(`The app has not sent ${event}`);
+  act(() => {
+    last.ack(result);
   });
 }
 

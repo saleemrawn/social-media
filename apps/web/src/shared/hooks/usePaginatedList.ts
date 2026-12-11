@@ -40,7 +40,7 @@ function appendUnique<T extends { id: string }>(current: readonly T[], next: rea
  * next page on `loadMore` (wire it to `useInfiniteScroll`). Requests in flight are aborted on
  * unmount, so StrictMode's double mount and leaving the page are both safe. Items are unique
  * by id: `prepend` (a post just published) moves an existing copy to the top, and a later
- * page never adds one twice.
+ * page never adds one twice. `reload` starts over from the first page.
  */
 export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetcher<T>) {
   const [state, setState] = useState<ListState<T>>(INITIAL_STATE);
@@ -98,7 +98,8 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
         },
       )
       .finally(() => {
-        isLoadingMoreRef.current = false;
+        // A reload may have started a newer request meanwhile; leave its flag alone.
+        if (loadMoreController.current === controller) isLoadingMoreRef.current = false;
       });
   }
 
@@ -110,6 +111,14 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
     } else if (state.hasLoadMoreFailed) {
       loadMore();
     }
+  }
+
+  /** Drops what is loaded, a later page in flight included, and loads the first page again. */
+  function reload(): void {
+    loadMoreController.current?.abort();
+    isLoadingMoreRef.current = false;
+    setState(INITIAL_STATE);
+    setFirstPageAttempt((attempt) => attempt + 1);
   }
 
   function prepend(item: T): void {
@@ -128,6 +137,7 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
     hasMore: state.status === 'ready' && state.nextCursor !== null,
     loadMore,
     retry,
+    reload,
     prepend,
   };
 }

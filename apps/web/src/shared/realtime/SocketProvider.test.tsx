@@ -5,15 +5,18 @@ import { ApiError, NetworkError, refreshSession, setSession } from '@/shared/api
 import type * as SharedApi from '@/shared/api';
 import {
   connectionLost,
+  emitsOf,
   latestSocket,
   serverConnect,
   serverDisconnect,
   serverPush,
   serverRefuse,
   sockets,
+  subscribedPostIds,
 } from '@/test/fakeSocket';
 import { anAuthResponse } from '@/test/fixtures';
 import { SOCKET_RETRY_DELAY_MS, SocketProvider } from './SocketProvider';
+import { usePostSubscription } from './usePostSubscription';
 import { useSocketConnect, useSocketEvent } from './useSocketEvent';
 
 vi.mock('@/shared/api', async (importOriginal) => ({
@@ -273,5 +276,80 @@ describe('SocketProvider', () => {
       expect(refreshSession).not.toHaveBeenCalled();
       expect(latestSocket().connectCalls).toBe(0);
     });
+  });
+});
+
+/** Holds `ids` subscribed while mounted, as a list of posts would. */
+function PostsShown({ ids }: { ids: readonly string[] }) {
+  usePostSubscription(ids);
+  return null;
+}
+
+function renderPosts(ids: readonly string[]) {
+  setSession(FIRST);
+  return render(
+    <SocketProvider>
+      <PostsShown ids={ids} />
+    </SocketProvider>,
+  );
+}
+
+describe('SocketProvider post subscriptions', () => {
+  test('subscribes the posts shown once the socket connects, not before', async () => {
+    renderPosts(['p1', 'p2']);
+    await settle();
+    expect(latestSocket().emitted).toEqual([]);
+
+    serverConnect();
+
+    expect(subscribedPostIds()).toEqual(['p1', 'p2']);
+  });
+
+  test('subscribes them again when a lost connection comes back', async () => {
+    renderPosts(['p1']);
+    serverConnect();
+    await settle();
+
+    connectionLost();
+    serverConnect();
+
+    expect(emitsOf('post:subscribe').map(({ payload }) => payload.postIds)).toEqual([
+      ['p1'],
+      ['p1'],
+    ]);
+  });
+
+  test("subscribes them on a refreshed token's new socket", async () => {
+    renderPosts(['p1']);
+    serverConnect();
+
+    act(() => setSession(SECOND));
+    serverConnect();
+    await settle();
+
+    expect(subscribedPostIds()).toEqual(['p1']);
+    expect(latestSocket().auth).toEqual({ token: 'access-token-2' });
+  });
+
+  test('unsubscribes posts no longer shown, and changes nothing for a re-render', async () => {
+    const { rerender } = renderPosts(['p1', 'p2']);
+    serverConnect();
+
+    rerender(
+      <SocketProvider>
+        <PostsShown ids={['p1', 'p2']} />
+      </SocketProvider>,
+    );
+    await settle();
+    expect(latestSocket().emitted).toHaveLength(1);
+
+    rerender(
+      <SocketProvider>
+        <PostsShown ids={['p1']} />
+      </SocketProvider>,
+    );
+    await settle();
+
+    expect(subscribedPostIds()).toEqual(['p1']);
   });
 });

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { LikeResponse } from '@odin/shared';
 import { Providers } from '@/app/Providers';
 import { setSession } from '@/shared/api';
+import { serverConnect, serverPush, subscribedPostIds } from '@/test/fakeSocket';
 import { anAuthResponse } from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
 import { useLike } from './useLike';
@@ -126,5 +127,32 @@ describe('useLike', () => {
     await waitFor(() => expect(like.calls()).toBe(1));
     expect(result.current.likedByMe).toBe(true);
     expect(result.current.likeCount).toBe(6);
+  });
+
+  test('subscribes the post once the socket connects', () => {
+    renderLike(aTarget());
+
+    serverConnect();
+
+    expect(subscribedPostIds()).toEqual(['p1']);
+  });
+
+  test("takes a pushed like count for the post, keeping the viewer's like", () => {
+    const { result } = renderLike(aTarget({ likeCount: 5, likedByMe: true }));
+    serverConnect();
+
+    serverPush('post:like_count', { postId: 'p1', likeCount: 8 });
+
+    expect(result.current.likeCount).toBe(8);
+    expect(result.current.likedByMe).toBe(true);
+  });
+
+  test('ignores a pushed like count for another post', () => {
+    const { result } = renderLike(aTarget());
+    serverConnect();
+
+    serverPush('post:like_count', { postId: 'p2', likeCount: 8 });
+
+    expect(result.current.likeCount).toBe(5);
   });
 });

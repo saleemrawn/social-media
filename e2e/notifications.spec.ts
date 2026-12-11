@@ -1,19 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { logIn } from './accounts';
+import { UNREAD_LINK, unreadCount } from './nav';
 import { watchSocket } from './realtime';
-
-// Chrome puts a space before the comma: the unread text is a separate, visually hidden span.
-const UNREAD_LINK = /^Notifications ?, (\d+) unread$/;
-
-/** The unread count the Notifications nav link announces (0 when it has no badge). */
-async function unreadCount(page: Page): Promise<number> {
-  const link = page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: /^Notifications/ });
-  const match = /(\d+) unread/.exec((await link.textContent()) ?? '');
-  return match ? Number(match[1]) : 0;
-}
 
 function followFrom(page: Page, username: string): Locator {
   return page
@@ -25,8 +14,7 @@ function followFrom(page: Page, username: string): Locator {
 
 // The seed never makes its fixed accounts follow each other, so carol's follow is alice's
 // only notification from her. carol unfollows at the end, which removes it again (spec 5.7).
-// alice keeps the app open throughout, so the follows reach her live (spec section 8). Both
-// log in once: the login limit is per identifier, and other specs log in as them too.
+// alice keeps the app open throughout, so the follows reach her live (spec section 8).
 test('a follow shows up live as a new notification, which opening the list marks read', async ({
   browser,
 }) => {

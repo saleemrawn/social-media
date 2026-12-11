@@ -158,6 +158,37 @@ describe('usePaginatedList', () => {
     expect(calls).toHaveLength(1);
   });
 
+  test('reloads from the first page, replacing the items', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a', 'b'], 'c1')));
+
+    act(() => result.current.reload());
+    expect(result.current.status).toBe('loading');
+    expect(result.current.items).toEqual([]);
+    await settle(() => calls[1]!.resolve(page(['new', 'a'], null)));
+
+    expect(calls[1]!.cursor).toBeNull();
+    expect(result.current.items).toEqual([item('new'), item('a')]);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  test('drops a later page still loading when it reloads', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+    act(() => result.current.loadMore());
+
+    act(() => result.current.reload());
+    await settle(() => calls[1]!.resolve(page(['stale'], null)));
+    await settle(() => calls[2]!.resolve(page(['fresh'], 'c2')));
+
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(result.current.items).toEqual([item('fresh')]);
+    expect(result.current.isLoadingMore).toBe(false);
+    expect(result.current.hasMore).toBe(true);
+  });
+
   test('prepends an item, replacing an older copy', async () => {
     const { fetchPage, calls } = manualFetcher();
     const { result } = renderHook(() => usePaginatedList(fetchPage));

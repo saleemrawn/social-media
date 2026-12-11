@@ -16,6 +16,7 @@ const LIKED_CLASSES = 'text-rose-600 dark:text-rose-400';
 /**
  * The like count as a toggle (spec 5.6): pressed when the viewer likes the post. It updates
  * optimistically and stays enabled while unverified (spec 5.10): the API's refusal rolls back.
+ * Others' likes move the count live while it is shown.
  */
 export function LikeButton({ post }: { post: LikeTarget }) {
   const { likeCount, likedByMe, toggle } = useLike(post);

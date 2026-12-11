@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { ERROR_CODES } from '@odin/shared';
 import type { RealtimeErrorData } from '@odin/shared';
 import { getSession, refreshSession, subscribe } from '@/shared/api';
+import { PostSubscriptionContext } from './PostSubscriptionContext';
+import { PostSubscriptions } from './postSubscriptions';
 import { connectSocket } from './socket';
 import type { AppSocket } from './socket';
 import { SocketContext } from './SocketContext';
@@ -34,12 +36,16 @@ function refusalCode(error: Error): string | undefined {
  * - A socket the server closes (a sign-out everywhere) refreshes the session too: a 401 signs
  *   this tab out, success reconnects with the new token, and any other failure reconnects with
  *   the current one.
+ *
+ * It also holds the post subscriptions (`usePostSubscription`), which outlive any one socket
+ * and are sent again on every connect.
  */
 export function SocketProvider({ children }: { children: ReactNode }) {
   const token = useSyncExternalStore(subscribe, currentToken);
   const [connection, setConnection] = useState<SocketConnection | null>(null);
   /** The token a refresh started by the socket gave, so a refusal of it isn't retried. */
   const refreshedToken = useRef<string | null>(null);
+  const [postSubscriptions] = useState(() => new PostSubscriptions());
 
   useEffect(() => {
     if (token === null) return;
@@ -55,6 +61,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on('connect', () => {
       connections += 1;
       setConnection({ socket, connection: connections });
+      postSubscriptions.attach(socket);
     });
 
     socket.on('connect_error', (error) => {
@@ -74,6 +81,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     });
 
     socket.on('disconnect', (reason) => {
+      postSubscriptions.detach(socket);
       if (reason !== SERVER_DISCONNECT) return;
       refreshSession().then(() => {}, reconnectWithSameToken);
     });
@@ -81,10 +89,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return () => {
       isClosed = true;
       clearTimeout(retryTimer);
+      postSubscriptions.detach(socket);
       socket.disconnect();
       setConnection((current) => (current?.socket === socket ? null : current));
     };
-  }, [token]);
+  }, [token, postSubscriptions]);
 
-  return <SocketContext value={connection}>{children}</SocketContext>;
+  return (
+    <PostSubscriptionContext value={postSubscriptions}>
+      <SocketContext value={connection}>{children}</SocketContext>
+    </PostSubscriptionContext>
+  );
 }

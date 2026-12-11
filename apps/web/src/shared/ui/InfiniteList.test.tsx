@@ -27,6 +27,7 @@ function aList(overrides: Partial<PaginatedList<Item>> = {}): PaginatedList<Item
     hasMore: false,
     loadMore: vi.fn(),
     retry: vi.fn(),
+    reload: vi.fn(),
     prepend: vi.fn(),
     ...overrides,
   };
