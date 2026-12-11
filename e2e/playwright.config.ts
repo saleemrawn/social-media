@@ -53,7 +53,9 @@ export default defineConfig({
     },
     {
       name: 'web',
-      command: `npm run dev --workspace=@odin/web -- --port ${E2E_WEB_PORT} --strictPort`,
+      // Vite refuses a second dev server per project unless told to; a running `npm run dev`
+      // on its own port is fine to sit beside.
+      command: `npm run dev --workspace=@odin/web -- --port ${E2E_WEB_PORT} --strictPort --bypass-lock`,
       cwd: ROOT_DIR,
       url: E2E_WEB_URL,
       env: { API_PROXY_TARGET: E2E_API_URL },
