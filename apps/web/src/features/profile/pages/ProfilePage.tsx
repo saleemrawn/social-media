@@ -1,13 +1,15 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { Profile } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
+import { BlockButton, useBlock } from '@/features/blocks';
 import { FollowButton, useFollow } from '@/features/follows';
 import { isApiStatus } from '@/shared/api';
 import { useResource } from '@/shared/hooks/useResource';
 import { Button, EmptyState, PageHeader, Spinner } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { fetchProfile } from '../api';
+import { blockedProfile, unblockedProfile } from '../blockState';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { plural } from '../plural';
@@ -29,31 +31,59 @@ function isUnavailable(error: unknown): boolean {
 
 /**
  * The header plus whatever the viewer may see below it (spec 5.1, 5.5): the tabs, or a notice
- * for a blocked user or a private account they don't follow. Follow state is live, so
- * unfollowing a private account hides its content at once.
+ * for a blocked user or a private account they don't follow. Follow and block state are live,
+ * so unfollowing a private account or blocking hides its content at once.
  */
-function ProfileView({ profile }: { profile: Profile }) {
+function ProfileView({ profile: fetchedProfile }: { profile: Profile }) {
   const currentUser = useCurrentUser();
+  const [profile, setProfile] = useState(fetchedProfile);
   const follow = useFollow(profile);
+  const blocker = useBlock(profile.username);
   const isSelf = profile.id === currentUser.id;
   const { blocking } = profile.relationship;
   const canViewContent =
     isSelf || (!blocking && (!profile.isPrivate || follow.status === 'following'));
 
-  let action = null;
+  // A block removes follows both ways on the server; mirror that once it succeeds.
+  async function handleBlock(): Promise<void> {
+    if (!(await blocker.block())) return;
+    follow.clear();
+    setProfile(blockedProfile);
+  }
+
+  async function handleUnblock(): Promise<void> {
+    if (await blocker.unblock()) setProfile(unblockedProfile);
+  }
+
+  const blockButton = (
+    <BlockButton
+      username={profile.username}
+      isBlocking={blocking}
+      isPending={blocker.isPending}
+      onBlock={() => void handleBlock()}
+      onUnblock={() => void handleUnblock()}
+    />
+  );
+
+  let action;
   if (isSelf) {
     action = (
       <Link to="/settings" className={LINK_BUTTON_CLASSES}>
         Edit profile
       </Link>
     );
-  } else if (!blocking) {
+  } else if (blocking) {
+    action = blockButton;
+  } else {
     action = (
-      <FollowButton
-        status={follow.status}
-        isPrivate={profile.isPrivate}
-        onToggle={() => void follow.toggle()}
-      />
+      <div className="flex items-center gap-2">
+        <FollowButton
+          status={follow.status}
+          isPrivate={profile.isPrivate}
+          onToggle={() => void follow.toggle()}
+        />
+        {blockButton}
+      </div>
     );
   }
 

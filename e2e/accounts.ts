@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import type { AuthResponse, RegisterRequest } from '@odin/shared';
+import { SEED_PASSWORD } from './env';
 
 export interface Account {
   username: string;
@@ -31,4 +32,13 @@ export async function registerAccount(request: APIRequestContext): Promise<Accou
   expect(response.status()).toBe(201);
   const { accessToken } = (await response.json()) as AuthResponse;
   return { username, email: input.email, password: input.password, accessToken };
+}
+
+/** Logs a seeded user in through the login page and waits for Home. */
+export async function logIn(page: Page, username: string): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel('Email or username').fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(SEED_PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 }

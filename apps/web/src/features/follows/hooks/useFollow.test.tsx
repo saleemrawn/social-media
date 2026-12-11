@@ -183,4 +183,25 @@ describe('useFollow', () => {
     expect(result.current.status).toBe('following');
     expect(result.current.followerCount).toBe(11);
   });
+  test('clears a follow locally, removing the viewer from the followers', () => {
+    const { result } = renderFollow(
+      aTarget({ relationship: { ...NO_RELATIONSHIP, following: true } }),
+    );
+
+    act(() => result.current.clear());
+
+    expect(result.current.status).toBe('none');
+    expect(result.current.followerCount).toBe(9);
+  });
+
+  test('clears a pending request locally without changing the follower count', () => {
+    const { result } = renderFollow(
+      aTarget({ relationship: { ...NO_RELATIONSHIP, requested: true } }),
+    );
+
+    act(() => result.current.clear());
+
+    expect(result.current.status).toBe('none');
+    expect(result.current.followerCount).toBe(10);
+  });
 });

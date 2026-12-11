@@ -48,5 +48,10 @@ export function useFollow({ username, isPrivate, relationship, followerCount }: 
     }
   }
 
-  return { ...snapshot, toggle };
+  /** Drops a follow or request locally, with no request: a block already removed it. */
+  function clear(): void {
+    setSnapshot((current) => withFollowStatus(current, 'none'));
+  }
+
+  return { ...snapshot, toggle, clear };
 }

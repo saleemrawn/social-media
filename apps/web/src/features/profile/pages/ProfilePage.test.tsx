@@ -110,6 +110,7 @@ describe('ProfilePage', () => {
         '/settings',
       );
       expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /block/i })).not.toBeInTheDocument();
     });
   });
 
@@ -228,6 +229,7 @@ describe('ProfilePage', () => {
       expect(await screen.findByRole('heading', { name: 'You blocked @bob' })).toBeInTheDocument();
       expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Unblock' })).toBeInTheDocument();
     });
   });
 
@@ -345,6 +347,124 @@ describe('ProfilePage', () => {
         expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument(),
       );
       expect(screen.getByRole('link', { name: '10 Followers' })).toBeInTheDocument();
+    });
+  });
+
+  describe('blocking', () => {
+    /** Answers block (POST) or unblock (DELETE) with `response`, counting the requests. */
+    function serveBlock(
+      method: 'post' | 'delete',
+      response = () => new HttpResponse(null, { status: 204 }),
+    ) {
+      const calls = { count: 0 };
+      server.use(
+        http[method]('/api/users/bob/block', () => {
+          calls.count += 1;
+          return response();
+        }),
+      );
+      return calls;
+    }
+
+    async function confirmBlock() {
+      await userEvent.click(await screen.findByRole('button', { name: 'Block @bob' }));
+      const dialog = screen.getByRole('dialog', { name: 'Block @bob?' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Block' }));
+    }
+
+    test('blocks after confirming, dropping the follows between the two', async () => {
+      serveProfiles(aProfile({ relationship: { following: true, followedBy: true } }));
+      serveTab('posts', [aPost({ content: 'A post by Bob' })]);
+      const block = serveBlock('post');
+      await renderProfile();
+      await screen.findByText('A post by Bob');
+
+      await confirmBlock();
+
+      expect(await screen.findByRole('heading', { name: 'You blocked @bob' })).toBeInTheDocument();
+      expect(block.count).toBe(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.queryByText('A post by Bob')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument();
+      expect(screen.queryByText('Follows you')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Unblock' })).toBeInTheDocument();
+      expect(screen.getByText('Followers').parentElement).toHaveTextContent('9 Followers');
+      expect(screen.getByText('Following').parentElement).toHaveTextContent('4 Following');
+      expect(screen.queryByRole('link', { name: /Follow/ })).not.toBeInTheDocument();
+    });
+
+    test('blocks nobody when the confirmation is cancelled', async () => {
+      serveProfiles(BOB);
+      serveTab('posts', []);
+      const block = serveBlock('post');
+      await renderProfile();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Block @bob' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(block.count).toBe(0);
+      expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    });
+
+    test('keeps the profile as it was and shows a toast when blocking fails', async () => {
+      serveProfiles(aProfile({ relationship: { following: true } }));
+      serveTab('posts', [aPost({ content: 'A post by Bob' })]);
+      serveBlock('post', () => apiError(500, 'INTERNAL_ERROR', 'Server broke'));
+      await renderProfile();
+      await screen.findByText('A post by Bob');
+
+      await confirmBlock();
+
+      expect(await screen.findByText('Server broke')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Following' })).toBeInTheDocument();
+      expect(screen.getByText('A post by Bob')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '10 Followers' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Block @bob' })).toBeEnabled();
+    });
+
+    test('unblocks a public account, showing its posts again without restoring a follow', async () => {
+      serveProfiles(aProfile({ relationship: { blocking: true } }));
+      const posts = serveTab('posts', [aPost({ content: 'Back again' })]);
+      const unblock = serveBlock('delete');
+      await renderProfile();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Unblock' }));
+
+      expect(await screen.findByText('Back again')).toBeInTheDocument();
+      expect(unblock.count).toBe(1);
+      expect(posts.count).toBe(1);
+      expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Block @bob' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Unblock' })).not.toBeInTheDocument();
+    });
+
+    test('unblocks a private account, which stays protected', async () => {
+      serveProfiles(aProfile({ isPrivate: true, relationship: { blocking: true } }));
+      serveBlock('delete');
+      await renderProfile();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Unblock' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'These posts are protected' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Request to follow' })).toBeInTheDocument();
+    });
+
+    test('stays blocked and shows a toast when unblocking fails', async () => {
+      serveProfiles(aProfile({ relationship: { blocking: true } }));
+      const posts = serveTab('posts', []);
+      serveBlock('delete', () => apiError(500, 'INTERNAL_ERROR', 'Server broke'));
+      await renderProfile();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Unblock' }));
+
+      expect(await screen.findByText('Server broke')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'You blocked @bob' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Unblock' })).toBeEnabled();
+      expect(posts.count).toBe(0);
     });
   });
 });

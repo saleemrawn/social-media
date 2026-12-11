@@ -15,7 +15,7 @@ export interface ProfileHeaderProps {
   followerCount: number;
   /** Whether the follow lists are open to the viewer; otherwise the counts aren't links. */
   canViewLists: boolean;
-  /** Follow, Edit profile, or nothing. */
+  /** Edit profile on your own profile; Unblock for a user you block; else Follow and Block. */
   action: ReactNode;
 }
 

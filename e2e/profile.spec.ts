@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
-import { SEED_PASSWORD } from './env';
+import { logIn } from './accounts';
 
 async function countIn(link: Locator): Promise<number> {
   return Number.parseInt((await link.textContent()) ?? '', 10);
@@ -11,11 +11,7 @@ async function countIn(link: Locator): Promise<number> {
 test('follows an account from its profile, sees it in the follower list, and unfollows', async ({
   page,
 }) => {
-  await page.goto('/login');
-  await page.getByLabel('Email or username').fill('carol');
-  await page.getByLabel('Password', { exact: true }).fill(SEED_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await logIn(page, 'carol');
 
   await page.goto('/alice');
   const followers = page.getByRole('link', { name: /^\d+ Followers?$/ });

@@ -4,7 +4,8 @@ import { classNames } from '@/shared/utils/classNames';
 import { Icon } from './Icon';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
-export type ButtonSize = 'sm' | 'md';
+/** `icon` is a small square for an icon-only button; give it an `aria-label`. */
+export type ButtonSize = 'sm' | 'md' | 'icon';
 
 const SPINNER_SIZE = 16;
 
@@ -28,6 +29,7 @@ const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
 const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
   sm: 'h-8 px-3 text-sm',
   md: 'h-10 px-4 text-sm',
+  icon: 'size-8',
 };
 
 export interface ButtonProps extends ComponentPropsWithRef<'button'> {
