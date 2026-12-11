@@ -1,0 +1,274 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Paginated, PostDTO, ThreadPost, ThreadResponse } from '@odin/shared';
+import { aCurrentUser, anUnavailablePost, aPost, aTombstone } from '@/test/fixtures';
+import { intersectAll } from '@/test/intersectionObserver';
+import { renderRoute } from '@/test/renderRoute';
+import { apiError, server } from '@/test/server';
+
+const MINUTE_MS = 60_000;
+
+/** A post `minutes` old, so its time link is unique ("5m") and clickable by name. */
+function aPostAged(minutes: number, overrides: Partial<PostDTO>): PostDTO {
+  return aPost({
+    createdAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(),
+    ...overrides,
+  });
+}
+
+const ROOT = aPostAged(50, { id: 'p1', content: 'Root post' });
+const FOCUSED = aPostAged(40, { id: 'p2', content: 'Focused post', parentId: 'p1' });
+const REPLY = aPostAged(5, { id: 'p3', content: 'First reply', parentId: 'p2' });
+const SECOND_REPLY = aPostAged(4, { id: 'p4', content: 'Second reply', parentId: 'p2' });
+
+const page = (items: ThreadPost[], nextCursor: string | null = null): Paginated<ThreadPost> => ({
+  items,
+  nextCursor,
+});
+
+/** Answers `GET /posts/:id` from `threads` (404 for anything else). */
+function serveThreads(threads: Record<string, ThreadResponse>) {
+  server.use(
+    http.get('/api/posts/:id', ({ params }) => {
+      const thread = threads[String(params.id)];
+      return thread ? HttpResponse.json(thread) : apiError(404, 'NOT_FOUND', 'Post not found');
+    }),
+  );
+}
+
+/** Answers `GET /posts/:id/replies` with `pages[id][cursor ?? '']`, failing for anything else. */
+function serveReplies(pages: Record<string, Record<string, Paginated<ThreadPost>>>) {
+  server.use(
+    http.get('/api/posts/:id/replies', ({ params, request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor') ?? '';
+      const reply = pages[String(params.id)]?.[cursor];
+      return reply ? HttpResponse.json(reply) : apiError(500, 'INTERNAL_ERROR', 'No such page');
+    }),
+  );
+}
+
+async function renderThread(path = '/post/p2') {
+  const result = renderRoute(path, { signedInAs: aCurrentUser() });
+  await screen.findByRole('heading', { level: 1, name: 'Post' });
+  return result;
+}
+
+const earlier = () => screen.getByRole('list', { name: 'Earlier in this thread' });
+const replies = () => screen.getByRole('region', { name: 'Replies' });
+/** The replies region appears once the thread has loaded. */
+const findReplies = () => screen.findByRole('region', { name: 'Replies' });
+const focused = () =>
+  screen.getAllByRole('article').find((article) => article.getAttribute('aria-current') === 'page');
+const texts = (container: HTMLElement) =>
+  within(container)
+    .queryAllByRole('article')
+    .map((article) => article.textContent);
+
+describe('ThreadPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('shows the ancestors root first, then the focused post, then its replies', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [ROOT] } });
+    serveReplies({ p2: { '': page([REPLY, SECOND_REPLY]) } });
+    await renderThread();
+
+    expect(await screen.findByText('Focused post')).toBeInTheDocument();
+    expect(texts(earlier())).toEqual([expect.stringContaining('Root post')]);
+    expect(focused()).toHaveTextContent('Focused post');
+    await waitFor(() =>
+      expect(texts(replies())).toEqual([
+        expect.stringContaining('First reply'),
+        expect.stringContaining('Second reply'),
+      ]),
+    );
+  });
+
+  test('shows deleted and hidden posts as a tombstone and a placeholder', async () => {
+    serveThreads({
+      p2: {
+        post: FOCUSED,
+        ancestors: [anUnavailablePost({ id: 'u0' }), aTombstone({ id: 'p1' })],
+      },
+    });
+    serveReplies({
+      p2: { '': page([aTombstone({ id: 'd3' }), anUnavailablePost({ id: 'u3' }), REPLY]) },
+    });
+    await renderThread();
+
+    await screen.findByText('Focused post');
+    expect(texts(earlier())).toEqual([
+      'This post is unavailable',
+      expect.stringContaining('This post was deleted'),
+    ]);
+    await within(replies()).findByText('First reply');
+    expect(texts(replies())).toEqual([
+      expect.stringContaining('This post was deleted'),
+      'This post is unavailable',
+      expect.stringContaining('First reply'),
+    ]);
+    expect(within(replies()).getByRole('link', { name: 'View thread' })).toHaveAttribute(
+      'href',
+      '/post/d3',
+    );
+  });
+
+  test('has no earlier posts for a top-level post', async () => {
+    serveThreads({ p1: { post: ROOT, ancestors: [] } });
+    serveReplies({ p1: { '': page([]) } });
+    await renderThread('/post/p1');
+
+    await screen.findByText('Root post');
+    expect(screen.queryByRole('list', { name: 'Earlier in this thread' })).not.toBeInTheDocument();
+  });
+
+  test('says when a post has no replies yet', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [ROOT] } });
+    serveReplies({ p2: { '': page([]) } });
+    await renderThread();
+
+    expect(
+      await within(await findReplies()).findByRole('heading', { name: 'No replies yet' }),
+    ).toBeInTheDocument();
+  });
+
+  test('shows a deleted focused post as a tombstone with its replies', async () => {
+    serveThreads({ d2: { post: aTombstone({ id: 'd2' }), ancestors: [] } });
+    serveReplies({ d2: { '': page([REPLY]) } });
+    await renderThread('/post/d2');
+
+    expect(await screen.findByRole('article', { name: 'Deleted post' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(await within(replies()).findByText('First reply')).toBeInTheDocument();
+  });
+
+  test('scrolls the focused post into view below its ancestors', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    serveThreads({ p2: { post: FOCUSED, ancestors: [ROOT] } });
+    serveReplies({ p2: { '': page([]) } });
+    await renderThread();
+
+    await screen.findByText('Focused post');
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(focused() ?? null);
+  });
+
+  test('does not scroll for a top-level post', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    serveThreads({ p1: { post: ROOT, ancestors: [] } });
+    serveReplies({ p1: { '': page([]) } });
+    await renderThread('/post/p1');
+
+    await screen.findByText('Root post');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('loads more replies as the end of the list comes into view', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+    serveReplies({ p2: { '': page([REPLY], 'next'), next: page([SECOND_REPLY]) } });
+    await renderThread();
+    await within(await findReplies()).findByText('First reply');
+
+    intersectAll();
+
+    expect(await within(replies()).findByText('Second reply')).toBeInTheDocument();
+  });
+
+  test('offers a retry when a later page of replies fails', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+    serveReplies({ p2: { '': page([REPLY], 'broken') } });
+    await renderThread();
+    await within(await findReplies()).findByText('First reply');
+
+    intersectAll();
+    await within(replies()).findByText("Couldn't load more replies.");
+    serveReplies({ p2: { '': page([REPLY], 'broken'), broken: page([SECOND_REPLY]) } });
+    await userEvent.click(within(replies()).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(replies()).findByText('Second reply')).toBeInTheDocument();
+  });
+
+  test.each([
+    ['a missing post', 'p9', () => apiError(404, 'NOT_FOUND', 'Post not found')],
+    ['a malformed id', 'nope', () => apiError(400, 'VALIDATION_ERROR', 'Invalid post id')],
+  ])('explains %s', async (_label, id, respond) => {
+    server.use(http.get(`/api/posts/${id}`, respond));
+    server.use(http.get(`/api/posts/${id}/replies`, respond));
+    await renderThread(`/post/${id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Post not found' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Replies' })).not.toBeInTheDocument();
+  });
+
+  test('offers a retry when the post fails to load', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+    serveReplies({ p2: { '': page([]) } });
+    // Added last, so it answers first: only the first request fails.
+    server.use(
+      http.get('/api/posts/p2', () => apiError(500, 'INTERNAL_ERROR', 'Boom'), { once: true }),
+    );
+    await renderThread();
+
+    expect(await screen.findByText("Couldn't load this post.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Focused post')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load this post.")).not.toBeInTheDocument();
+  });
+
+  test('shows a spinner while the post loads', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('/api/posts/p2', async () => {
+        await released;
+        return HttpResponse.json({ post: FOCUSED, ancestors: [] });
+      }),
+    );
+    serveReplies({ p2: { '': page([]) } });
+    await renderThread();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading post');
+    release();
+    expect(await screen.findByText('Focused post')).toBeInTheDocument();
+  });
+
+  test('focuses a reply when its time is clicked, then goes back to the previous post', async () => {
+    serveThreads({
+      p2: { post: FOCUSED, ancestors: [ROOT] },
+      p3: { post: REPLY, ancestors: [ROOT, FOCUSED] },
+    });
+    serveReplies({ p2: { '': page([REPLY]) }, p3: { '': page([SECOND_REPLY]) } });
+    const { router } = await renderThread();
+    await within(await findReplies()).findByText('First reply');
+
+    await userEvent.click(within(replies()).getByRole('link', { name: '5m' }));
+
+    await waitFor(() => expect(focused()).toHaveTextContent('First reply'));
+    expect(router.state.location.pathname).toBe('/post/p3');
+    expect(await within(replies()).findByText('Second reply')).toBeInTheDocument();
+    expect(within(replies()).queryByText('First reply')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/post/p2'));
+    await waitFor(() => expect(focused()).toHaveTextContent('Focused post'));
+  });
+
+  test('goes home from Back when the thread was opened directly', async () => {
+    serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+    serveReplies({ p2: { '': page([]) } });
+    const { router } = await renderThread();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+});

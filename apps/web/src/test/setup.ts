@@ -40,3 +40,8 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
     },
   });
 }
+
+// jsdom doesn't lay anything out, so it has no scrollIntoView; the thread view calls it.
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => {};
+}

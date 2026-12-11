@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, test } from 'vitest';
 import type { PostDTO } from '@odin/shared';
-import { aPost, aUserSummary } from '@/test/fixtures';
+import { aPost, aTombstone, aUserSummary } from '@/test/fixtures';
 import { PostCard } from './PostCard';
 
 const MINUTE_MS = 60_000;
@@ -11,10 +11,10 @@ function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * MINUTE_MS).toISOString();
 }
 
-function renderCard(post: PostDTO) {
+function renderCard(post: PostDTO, { isFocused = false } = {}) {
   render(
     <MemoryRouter>
-      <PostCard post={post} />
+      <PostCard post={post} isFocused={isFocused} />
     </MemoryRouter>,
   );
   return screen.getByRole('article');
@@ -108,5 +108,55 @@ describe('PostCard', () => {
     const card = renderCard(aPost({ likeCount: 2, likedByMe: true }));
 
     expect(within(card).getByText('2 likes, including yours')).toBeInTheDocument();
+  });
+
+  describe('when focused in a thread', () => {
+    test('marks itself as the current post', () => {
+      const card = renderCard(aPost(), { isFocused: true });
+
+      expect(card).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('shows the full time instead of a link to itself', () => {
+      const createdAt = minutesAgo(5);
+      const card = renderCard(aPost({ id: 'p1', createdAt }), { isFocused: true });
+
+      expect(within(card).queryByRole('link', { name: '5m' })).not.toBeInTheDocument();
+      const time = card.querySelector(`time[datetime="${createdAt}"]`);
+      expect(time).toHaveTextContent(/\d{4}/);
+    });
+
+    test('is not marked as current when it is not focused', () => {
+      const card = renderCard(aPost());
+
+      expect(card).not.toHaveAttribute('aria-current');
+    });
+  });
+
+  describe('a deleted post', () => {
+    test('shows a tombstone without the author or the counts', () => {
+      const card = renderCard(aTombstone({ author: aUserSummary({ username: 'bob' }) }));
+
+      expect(card).toHaveAccessibleName('Deleted post');
+      expect(card).toHaveTextContent('This post was deleted');
+      expect(within(card).queryByRole('link', { name: /Bob Builder/ })).not.toBeInTheDocument();
+      expect(card).not.toHaveTextContent(/repl(y|ies)|likes?/);
+    });
+
+    test('links to its thread, where its replies are', () => {
+      const card = renderCard(aTombstone({ id: 'd1' }));
+
+      expect(within(card).getByRole('link', { name: 'View thread' })).toHaveAttribute(
+        'href',
+        '/post/d1',
+      );
+    });
+
+    test('has no link to itself when focused', () => {
+      const card = renderCard(aTombstone(), { isFocused: true });
+
+      expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+      expect(card).toHaveAttribute('aria-current', 'page');
+    });
   });
 });

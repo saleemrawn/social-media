@@ -6,6 +6,9 @@ export type PageFetcher<T> = (cursor: string | null, signal: AbortSignal) => Pro
 
 export type ListStatus = 'loading' | 'ready' | 'error';
 
+/** What `usePaginatedList` returns, e.g. for a component that renders the list. */
+export type PaginatedList<T extends { id: string }> = ReturnType<typeof usePaginatedList<T>>;
+
 interface ListState<T> {
   items: readonly T[];
   nextCursor: string | null;

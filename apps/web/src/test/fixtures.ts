@@ -1,4 +1,10 @@
-import type { AuthResponse, CurrentUser, PostDTO, UserSummary } from '@odin/shared';
+import type {
+  AuthResponse,
+  CurrentUser,
+  PostDTO,
+  UnavailablePost,
+  UserSummary,
+} from '@odin/shared';
 
 export function aCurrentUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
   return {
@@ -44,4 +50,14 @@ export function aPost(overrides: Partial<PostDTO> = {}): PostDTO {
     likedByMe: false,
     ...overrides,
   };
+}
+
+/** A deleted post that still has replies, as a thread shows it (spec 5.2). */
+export function aTombstone(overrides: Partial<PostDTO> = {}): PostDTO {
+  return aPost({ id: 'deleted-1', content: '', deleted: true, ...overrides });
+}
+
+/** A post the viewer can't see, as a thread shows it (spec 5.1). */
+export function anUnavailablePost(overrides: Partial<UnavailablePost> = {}): UnavailablePost {
+  return { id: 'unavailable-1', parentId: null, unavailable: true, ...overrides };
 }

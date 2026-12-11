@@ -1,8 +1,10 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
-import { aCurrentUser } from '@/test/fixtures';
+import { aCurrentUser, aPost } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
+import { server } from '@/test/server';
 
 describe('routes', () => {
   test.each([
@@ -67,6 +69,19 @@ describe('routes', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Home' });
     expect(router.state.location.pathname).toBe('/');
+  });
+
+  test('renders /post/:id as the thread view of that post', async () => {
+    server.use(
+      http.get('/api/posts/p1', () =>
+        HttpResponse.json({ post: aPost({ id: 'p1', content: 'Threaded' }), ancestors: [] }),
+      ),
+      http.get('/api/posts/p1/replies', () => HttpResponse.json({ items: [], nextCursor: null })),
+    );
+    renderRoute('/post/p1', { signedInAs: aCurrentUser() });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Post' })).toBeInTheDocument();
+    expect(await screen.findByText('Threaded')).toBeInTheDocument();
   });
 
   test('renders a not-found page with a way home for unknown paths', async () => {

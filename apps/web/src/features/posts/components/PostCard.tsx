@@ -6,6 +6,7 @@ import type { PostDTO } from '@odin/shared';
 import { Avatar, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
+import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
 
 const FOCUS_RING =
@@ -42,6 +43,12 @@ function Count({ icon, value, label, className, iconClassName }: CountProps) {
   );
 }
 
+export interface PostCardProps {
+  post: PostDTO;
+  /** The thread's focused post (spec 5.2): marked as current, with no link to itself. */
+  isFocused?: boolean;
+}
+
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
@@ -51,17 +58,47 @@ function likeLabel({ likeCount, likedByMe }: PostDTO): string {
   return likedByMe ? `${label}, including yours` : label;
 }
 
+/** A deleted post that still has replies (spec 5.2): no author or content, just a notice. */
+function Tombstone({ post, isFocused }: Required<PostCardProps>) {
+  return (
+    <article
+      aria-label="Deleted post"
+      aria-current={isFocused ? 'page' : undefined}
+      className="px-4 py-3"
+    >
+      <p className={classNames('flex flex-wrap gap-x-2', NOTICE_CLASSES)}>
+        This post was deleted
+        {!isFocused && (
+          <Link
+            to={`/post/${post.id}`}
+            className={classNames('text-sky-700 hover:underline dark:text-sky-400', FOCUS_RING)}
+          >
+            View thread
+          </Link>
+        )}
+      </p>
+    </article>
+  );
+}
+
 /**
- * One live post (spec section 11): the author linked to their profile, the time linked to the
- * thread, an "edited" marker, the content and its reply and like counts.
+ * One post (spec section 11): the author linked to their profile, the time linked to the
+ * thread, an "edited" marker, the content and its reply and like counts. A deleted post is a
+ * tombstone. The focused post of a thread shows its full time and larger text instead.
  */
-export function PostCard({ post }: { post: PostDTO }) {
+export function PostCard({ post, isFocused = false }: PostCardProps) {
   const nameId = useId();
   const { author } = post;
   const profilePath = `/${author.username}`;
 
+  if (post.deleted) return <Tombstone post={post} isFocused={isFocused} />;
+
   return (
-    <article aria-labelledby={nameId} className="flex gap-3 px-4 py-3">
+    <article
+      aria-labelledby={nameId}
+      aria-current={isFocused ? 'page' : undefined}
+      className="flex gap-3 px-4 py-3"
+    >
       {/* The name link below is the one tab stop for the author. */}
       <Link to={profilePath} tabIndex={-1} aria-hidden="true" className="shrink-0">
         <Avatar src={author.avatarUrl} name={author.displayName} />
@@ -89,12 +126,18 @@ export function PostCard({ post }: { post: PostDTO }) {
           <span aria-hidden="true" className={MUTED}>
             ·
           </span>
-          <Link
-            to={`/post/${post.id}`}
-            className={classNames('hover:underline', MUTED, FOCUS_RING)}
-          >
-            <Timestamp iso={post.createdAt} />
-          </Link>
+          {isFocused ? (
+            <time dateTime={post.createdAt} className={MUTED}>
+              {formatFullTime(post.createdAt)}
+            </time>
+          ) : (
+            <Link
+              to={`/post/${post.id}`}
+              className={classNames('hover:underline', MUTED, FOCUS_RING)}
+            >
+              <Timestamp iso={post.createdAt} />
+            </Link>
+          )}
           {post.editedAt !== null && (
             <span className={MUTED}>
               · edited · <Timestamp iso={post.editedAt} />
@@ -102,7 +145,7 @@ export function PostCard({ post }: { post: PostDTO }) {
           )}
         </header>
 
-        <div className="mt-1">
+        <div className={classNames('mt-1', isFocused && 'text-lg')}>
           <PostContent content={post.content} />
         </div>
 
