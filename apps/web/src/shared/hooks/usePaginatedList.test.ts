@@ -1,0 +1,207 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { describe, expect, test, vi } from 'vitest';
+import type { Paginated } from '@odin/shared';
+import { usePaginatedList } from './usePaginatedList';
+import type { PageFetcher } from './usePaginatedList';
+
+interface Item {
+  id: string;
+}
+
+const item = (id: string): Item => ({ id });
+const page = (ids: string[], nextCursor: string | null = null): Paginated<Item> => ({
+  items: ids.map(item),
+  nextCursor,
+});
+
+/** A fetcher whose pages the test resolves or rejects by hand, in call order. */
+function manualFetcher() {
+  const calls: {
+    cursor: string | null;
+    signal: AbortSignal;
+    resolve: (value: Paginated<Item>) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
+  const fetchPage: PageFetcher<Item> = (cursor, signal) =>
+    new Promise((resolve, reject) => {
+      calls.push({ cursor, signal, resolve, reject });
+    });
+  return { fetchPage, calls };
+}
+
+async function settle(action: () => void) {
+  await act(async () => {
+    action();
+    await Promise.resolve();
+  });
+}
+
+describe('usePaginatedList', () => {
+  test('loads the first page without a cursor', async () => {
+    const fetchPage = vi.fn<PageFetcher<Item>>().mockResolvedValue(page(['a', 'b'], 'next'));
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+
+    expect(result.current.status).toBe('loading');
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    expect(fetchPage).toHaveBeenCalledWith(null, expect.any(AbortSignal));
+    expect(result.current.items).toEqual([item('a'), item('b')]);
+    expect(result.current.hasMore).toBe(true);
+  });
+
+  test('has no more pages when the cursor is null', async () => {
+    const fetchPage = vi.fn<PageFetcher<Item>>().mockResolvedValue(page(['a']));
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  test('appends the next page with the cursor', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+
+    act(() => result.current.loadMore());
+    expect(result.current.isLoadingMore).toBe(true);
+    await settle(() => calls[1]!.resolve(page(['b'], null)));
+
+    expect(calls[1]!.cursor).toBe('c1');
+    expect(result.current.items).toEqual([item('a'), item('b')]);
+    expect(result.current.isLoadingMore).toBe(false);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  test('sends one request while a page is loading', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+
+    act(() => {
+      result.current.loadMore();
+      result.current.loadMore();
+    });
+
+    expect(calls).toHaveLength(2);
+  });
+
+  test('does nothing on loadMore before the first page or after the last', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+
+    act(() => result.current.loadMore());
+    expect(calls).toHaveLength(1);
+
+    await settle(() => calls[0]!.resolve(page(['a'])));
+    act(() => result.current.loadMore());
+    expect(calls).toHaveLength(1);
+  });
+
+  test('reports a failed first page and loads it again on retry', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+
+    await settle(() => calls[0]!.reject(new Error('offline')));
+    expect(result.current.status).toBe('error');
+    expect(result.current.hasMore).toBe(false);
+
+    act(() => result.current.retry());
+    expect(result.current.status).toBe('loading');
+    await settle(() => calls[1]!.resolve(page(['a'])));
+
+    expect(calls[1]!.cursor).toBeNull();
+    expect(result.current.status).toBe('ready');
+    expect(result.current.items).toEqual([item('a')]);
+  });
+
+  test('keeps the items when a later page fails, and retries that page', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+
+    act(() => result.current.loadMore());
+    await settle(() => calls[1]!.reject(new Error('offline')));
+    expect(result.current.hasLoadMoreFailed).toBe(true);
+    expect(result.current.isLoadingMore).toBe(false);
+    expect(result.current.items).toEqual([item('a')]);
+
+    act(() => result.current.retry());
+    expect(result.current.hasLoadMoreFailed).toBe(false);
+    await settle(() => calls[2]!.resolve(page(['b'])));
+
+    expect(calls[2]!.cursor).toBe('c1');
+    expect(result.current.items).toEqual([item('a'), item('b')]);
+  });
+
+  test('does nothing on retry when nothing failed', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+
+    act(() => result.current.retry());
+
+    expect(calls).toHaveLength(1);
+  });
+
+  test('prepends an item, replacing an older copy', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a', 'b'])));
+
+    act(() => result.current.prepend(item('new')));
+    act(() => result.current.prepend(item('b')));
+
+    expect(result.current.items).toEqual([item('b'), item('new'), item('a')]);
+  });
+
+  test('never lists an item twice when a page repeats one already shown', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+
+    act(() => result.current.prepend(item('a')));
+    await settle(() => calls[0]!.resolve(page(['a', 'b'], 'c1')));
+    act(() => result.current.loadMore());
+    await settle(() => calls[1]!.resolve(page(['b', 'c'])));
+
+    expect(result.current.items).toEqual([item('a'), item('b'), item('c')]);
+  });
+
+  test('aborts requests in flight on unmount and ignores their outcome', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result, unmount } = renderHook(() => usePaginatedList(fetchPage));
+    await settle(() => calls[0]!.resolve(page(['a'], 'c1')));
+    act(() => result.current.loadMore());
+
+    unmount();
+
+    expect(calls[1]!.signal.aborted).toBe(true);
+    await settle(() => calls[1]!.reject(new DOMException('Aborted', 'AbortError')));
+    expect(result.current.hasLoadMoreFailed).toBe(false);
+  });
+
+  test("ignores StrictMode's aborted first request even when it resolves", async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage), { wrapper: StrictMode });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.signal.aborted).toBe(true);
+    await settle(() => calls[0]!.resolve(page(['stale'], 'stale-cursor')));
+    await settle(() => calls[1]!.resolve(page(['a'])));
+
+    expect(result.current.items).toEqual([item('a')]);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  test('aborts the first request and ignores its failure when unmounted early', async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result, unmount } = renderHook(() => usePaginatedList(fetchPage));
+
+    unmount();
+
+    expect(calls[0]!.signal.aborted).toBe(true);
+    await settle(() => calls[0]!.reject(new DOMException('Aborted', 'AbortError')));
+    expect(result.current.status).toBe('loading');
+  });
+});

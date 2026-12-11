@@ -3,7 +3,10 @@ import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
+import { installIntersectionObserver, resetIntersectionObservers } from './intersectionObserver';
 import { server } from './server';
+
+installIntersectionObserver();
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
@@ -14,6 +17,7 @@ afterEach(() => {
   server.resetHandlers();
   setSession(null);
   resetClientState();
+  resetIntersectionObservers();
 });
 
 afterAll(() => {

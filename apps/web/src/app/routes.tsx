@@ -10,6 +10,7 @@ import {
   ResetPasswordPage,
   VerifyEmailPage,
 } from '@/features/auth';
+import { HomePage } from '@/features/feed';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PlaceholderPage } from './PlaceholderPage';
@@ -46,7 +47,7 @@ export const routes: RouteObject[] = [
       {
         element: <AppLayout />,
         children: [
-          { index: true, element: <PlaceholderPage title="Home" /> }, // B5: HomePage
+          { index: true, element: <HomePage /> },
           { path: 'search', element: <PlaceholderPage title="Search" /> }, // B8
           { path: 'notifications', element: <PlaceholderPage title="Notifications" /> }, // B10
           { path: 'settings', element: <PlaceholderPage title="Settings" /> }, // B13–B16

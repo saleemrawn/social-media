@@ -1,5 +1,6 @@
 export { Avatar, type AvatarProps, type AvatarSize } from './Avatar';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
+export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Icon, ICON_SIZE, ICON_STROKE_WIDTH, type IconProps } from './Icon';
 export { Modal, type ModalProps } from './Modal';
 export { Spinner, type SpinnerProps } from './Spinner';
