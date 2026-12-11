@@ -1,5 +1,6 @@
 import type {
   CreatePostRequest,
+  LikeResponse,
   Paginated,
   PostDTO,
   ThreadPost,
@@ -28,4 +29,14 @@ export function fetchReplies(
   signal: AbortSignal,
 ): Promise<Paginated<ThreadPost>> {
   return api.get<Paginated<ThreadPost>>(withCursor(`${postPath(id)}/replies`, cursor), { signal });
+}
+
+/** Likes a live post the viewer can see, idempotently (spec 5.6). Verified users only. */
+export function likePost(id: string): Promise<LikeResponse> {
+  return api.post<LikeResponse>(`${postPath(id)}/like`);
+}
+
+/** Takes the viewer's like back, idempotently. */
+export function unlikePost(id: string): Promise<LikeResponse> {
+  return api.delete<LikeResponse>(`${postPath(id)}/like`);
 }

@@ -1,11 +1,12 @@
-import { Heart, Lock, MessageCircle } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Lock, MessageCircle } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import type { PostDTO } from '@odin/shared';
 import { Avatar, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
+import { plural } from '@/shared/utils/plural';
+import { LikeButton } from './LikeButton';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
 
@@ -23,22 +24,13 @@ function Timestamp({ iso }: { iso: string }) {
   );
 }
 
-interface CountProps {
-  icon: LucideIcon;
-  value: number;
-  /** What screen readers hear, e.g. "3 replies". */
-  label: string;
-  className?: string;
-  iconClassName?: string;
-}
-
-/** A read-only count; the like count becomes a button in B9. */
-function Count({ icon, value, label, className, iconClassName }: CountProps) {
+/** The read-only reply count; replying happens in the thread view. */
+function ReplyCount({ count }: { count: number }) {
   return (
-    <span className={classNames('inline-flex items-center gap-1', className)}>
-      <Icon icon={icon} size={COUNT_ICON_SIZE} className={iconClassName} />
-      <span aria-hidden="true">{value}</span>
-      <span className="sr-only">{label}</span>
+    <span className="inline-flex items-center gap-1">
+      <Icon icon={MessageCircle} size={COUNT_ICON_SIZE} />
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{plural(count, 'reply', 'replies')}</span>
     </span>
   );
 }
@@ -47,15 +39,6 @@ export interface PostCardProps {
   post: PostDTO;
   /** The thread's focused post (spec 5.2): marked as current, with no link to itself. */
   isFocused?: boolean;
-}
-
-function plural(count: number, singular: string, pluralForm: string): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
-
-function likeLabel({ likeCount, likedByMe }: PostDTO): string {
-  const label = plural(likeCount, 'like', 'likes');
-  return likedByMe ? `${label}, including yours` : label;
 }
 
 /** A deleted post that still has replies (spec 5.2): no author or content, just a notice. */
@@ -83,7 +66,7 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
 
 /**
  * One post (spec section 11): the author linked to their profile, the time linked to the
- * thread, an "edited" marker, the content and its reply and like counts. A deleted post is a
+ * thread, an "edited" marker, the content, its reply count and the like button. A deleted post is a
  * tombstone. The focused post of a thread shows its full time and larger text instead.
  */
 export function PostCard({ post, isFocused = false }: PostCardProps) {
@@ -150,18 +133,8 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
         </div>
 
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
-          <Count
-            icon={MessageCircle}
-            value={post.replyCount}
-            label={plural(post.replyCount, 'reply', 'replies')}
-          />
-          <Count
-            icon={Heart}
-            value={post.likeCount}
-            label={likeLabel(post)}
-            className={post.likedByMe ? 'text-rose-600 dark:text-rose-400' : undefined}
-            iconClassName={post.likedByMe ? 'fill-current' : undefined}
-          />
+          <ReplyCount count={post.replyCount} />
+          <LikeButton post={post} />
         </footer>
       </div>
     </article>

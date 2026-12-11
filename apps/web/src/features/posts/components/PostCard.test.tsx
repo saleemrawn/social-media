@@ -1,8 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, test } from 'vitest';
-import type { PostDTO } from '@odin/shared';
-import { aPost, aTombstone, aUserSummary } from '@/test/fixtures';
+import type { LikeResponse, PostDTO } from '@odin/shared';
+import { Providers } from '@/app/Providers';
+import { setSession } from '@/shared/api';
+import { anAuthResponse, aPost, aTombstone, aUserSummary } from '@/test/fixtures';
+import { apiError, server } from '@/test/server';
 import { PostCard } from './PostCard';
 
 const MINUTE_MS = 60_000;
@@ -12,10 +17,13 @@ function minutesAgo(minutes: number): string {
 }
 
 function renderCard(post: PostDTO, { isFocused = false } = {}) {
+  setSession(anAuthResponse());
   render(
-    <MemoryRouter>
-      <PostCard post={post} isFocused={isFocused} />
-    </MemoryRouter>,
+    <Providers>
+      <MemoryRouter>
+        <PostCard post={post} isFocused={isFocused} />
+      </MemoryRouter>
+    </Providers>,
   );
   return screen.getByRole('article');
 }
@@ -90,24 +98,76 @@ describe('PostCard', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
   });
 
-  test('shows the reply and like counts', () => {
+  test('shows the reply count and the like count on the like button', () => {
     const card = renderCard(aPost({ replyCount: 3, likeCount: 1 }));
 
     expect(within(card).getByText('3 replies')).toBeInTheDocument();
-    expect(within(card).getByText('1 like')).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Like, 1 like', pressed: false }),
+    ).toBeInTheDocument();
   });
 
   test('uses the singular and plural forms of each count', () => {
     const card = renderCard(aPost({ replyCount: 1, likeCount: 0 }));
 
     expect(within(card).getByText('1 reply')).toBeInTheDocument();
-    expect(within(card).getByText('0 likes')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Like, 0 likes' })).toBeInTheDocument();
   });
 
-  test("says when the like is the viewer's own", () => {
+  test("marks the like button as pressed when the like is the viewer's own", () => {
     const card = renderCard(aPost({ likeCount: 2, likedByMe: true }));
 
-    expect(within(card).getByText('2 likes, including yours')).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Like, 2 likes', pressed: true }),
+    ).toBeInTheDocument();
+  });
+
+  describe('liking', () => {
+    test('likes the post at once', async () => {
+      server.use(
+        http.post('/api/posts/p1/like', () =>
+          HttpResponse.json<LikeResponse>({ likeCount: 3, likedByMe: true }),
+        ),
+      );
+      const card = renderCard(aPost({ id: 'p1', likeCount: 2 }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Like, 2 likes' }));
+
+      expect(
+        within(card).getByRole('button', { name: 'Like, 3 likes', pressed: true }),
+      ).toBeInTheDocument();
+    });
+
+    test('unlikes a post the viewer liked', async () => {
+      server.use(
+        http.delete('/api/posts/p1/like', () =>
+          HttpResponse.json<LikeResponse>({ likeCount: 0, likedByMe: false }),
+        ),
+      );
+      const card = renderCard(aPost({ id: 'p1', likeCount: 1, likedByMe: true }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Like, 1 like' }));
+
+      expect(
+        within(card).getByRole('button', { name: 'Like, 0 likes', pressed: false }),
+      ).toBeInTheDocument();
+    });
+
+    test('rolls back and shows a toast when the like fails', async () => {
+      server.use(
+        http.post('/api/posts/p1/like', () =>
+          apiError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email first'),
+        ),
+      );
+      const card = renderCard(aPost({ id: 'p1', likeCount: 2 }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Like, 2 likes' }));
+
+      expect(await screen.findByText('Verify your email address for full access')).toBeVisible();
+      expect(
+        within(card).getByRole('button', { name: 'Like, 2 likes', pressed: false }),
+      ).toBeInTheDocument();
+    });
   });
 
   describe('when focused in a thread', () => {
@@ -141,6 +201,7 @@ describe('PostCard', () => {
       expect(card).toHaveTextContent('This post was deleted');
       expect(within(card).queryByRole('link', { name: /Bob Builder/ })).not.toBeInTheDocument();
       expect(card).not.toHaveTextContent(/repl(y|ies)|likes?/);
+      expect(within(card).queryByRole('button')).not.toBeInTheDocument();
     });
 
     test('links to its thread, where its replies are', () => {

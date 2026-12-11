@@ -12,7 +12,7 @@ import { fetchProfile } from '../api';
 import { blockedProfile, unblockedProfile } from '../blockState';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { ProfileTabs } from '../components/ProfileTabs';
-import { plural } from '../plural';
+import { plural } from '@/shared/utils/plural';
 
 /** Styled like a secondary small `Button`. */
 const LINK_BUTTON_CLASSES = classNames(
