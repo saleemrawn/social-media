@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   CurrentUser,
+  NotificationDTO,
   PostDTO,
   Profile,
   Relationship,
@@ -93,6 +94,18 @@ export function aUserReply(overrides: Partial<UserReply> = {}): UserReply {
   return {
     post: aPost({ id: 'reply-1', parentId: 'parent-1', content: 'A reply' }),
     parent: aPost({ id: 'parent-1', content: 'The parent post' }),
+    ...overrides,
+  };
+}
+
+/** An unread FOLLOW from Bob. Give each notification in a list its own `id`. */
+export function aNotification(overrides: Partial<NotificationDTO> = {}): NotificationDTO {
+  return {
+    id: 'notification-1',
+    type: 'FOLLOW',
+    actor: aUserSummary(),
+    read: false,
+    createdAt: new Date().toISOString(),
     ...overrides,
   };
 }

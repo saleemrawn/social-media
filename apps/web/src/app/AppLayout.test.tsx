@@ -1,10 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import { aCurrentUser } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
-import { server } from '@/test/server';
+import { apiError, server } from '@/test/server';
 import { navItems } from './navItems';
 
 const ALICE = aCurrentUser({ username: 'alice', displayName: 'Alice Liddell' });
@@ -92,5 +92,52 @@ describe('AppLayout', () => {
     expect(await screen.findByRole('heading', { name: 'Log in to Odin' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
     expect(loggedOut).toBe(true);
+  });
+
+  describe('unread badge', () => {
+    function serveUnreadCount(count: number) {
+      server.use(http.get('/api/notifications/unread-count', () => HttpResponse.json({ count })));
+    }
+
+    test('shows the unread count on the Notifications link', async () => {
+      serveUnreadCount(3);
+      await renderSignedIn('/');
+
+      expect(
+        await screen.findByRole('link', { name: 'Notifications, 3 unread' }),
+      ).toHaveTextContent('3');
+    });
+
+    test('caps the visible count at 99+', async () => {
+      serveUnreadCount(250);
+      await renderSignedIn('/');
+
+      expect(
+        await screen.findByRole('link', { name: 'Notifications, 250 unread' }),
+      ).toHaveTextContent('99+');
+    });
+
+    test('shows no badge when nothing is unread', async () => {
+      await renderSignedIn('/');
+
+      expect(await screen.findByRole('link', { name: 'Notifications' })).not.toHaveTextContent(
+        /\d/,
+      );
+    });
+
+    test('shows no badge, and no toast, when the count fails to load', async () => {
+      let requests = 0;
+      server.use(
+        http.get('/api/notifications/unread-count', () => {
+          requests += 1;
+          return apiError(500, 'INTERNAL_ERROR', 'Count failed');
+        }),
+      );
+      await renderSignedIn('/');
+
+      await waitFor(() => expect(requests).toBe(1));
+      expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument();
+      expect(screen.queryByText('Count failed')).not.toBeInTheDocument();
+    });
   });
 });

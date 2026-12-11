@@ -11,6 +11,7 @@ import {
   VerifyEmailPage,
 } from '@/features/auth';
 import { HomePage } from '@/features/feed';
+import { NotificationsPage } from '@/features/notifications';
 import { ThreadPage } from '@/features/posts';
 import { FollowListPage, ProfilePage } from '@/features/profile';
 import { SearchPage } from '@/features/search';
@@ -51,7 +52,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <HomePage /> },
           { path: 'search', element: <SearchPage /> },
-          { path: 'notifications', element: <PlaceholderPage title="Notifications" /> }, // B10
+          { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <PlaceholderPage title="Settings" /> }, // B13–B16
           { path: 'post/:id', element: <ThreadPage /> },
           // Below the fixed paths, which reserved usernames keep free (spec section 11).
