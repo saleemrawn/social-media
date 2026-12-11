@@ -604,7 +604,8 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - `shared/realtime/SocketContext`: one socket per session. It reconnects on token change and exposes `subscribe`/`unsubscribe` hooks.
 - Hooks:
   - `usePaginatedList(fetcher)` handles cursor paging and loading/error states. Its items are unique by id, and `prepend` puts a post just published at the top. `useInfiniteScroll` loads the next page when a sentinel after the list comes within 400px of the viewport (IntersectionObserver). A failed first page shows "Try again" in place of the list, and a failed later page keeps the list and shows "Try again" below it.
-  - `useResource`.
+    - The list shell (the labelled region, its spinner, error, empty state and sentinel) is the shared `InfiniteList` component, used by the feed and the thread's replies.
+  - `useResource(fetcher)` loads one resource (e.g. a thread) with the same `loading | ready | error` states, the error kept for the caller to inspect, and `retry`. Requests are aborted on unmount. It has no reset: a page that switches resources keys its content by the id, so it mounts afresh.
   - `usePostSubscription(ids)`.
 - Optimistic updates for like/unlike and follow/unfollow are handled by hand, with rollback on error.
 - Live like counts and edits are merged into the post state held by the list hook.
@@ -612,6 +613,9 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - The counter measures the trimmed text, as the API does, and shows the characters left: amber from 20 left, red and negative when over.
   - A published post shows a "Post published" toast, appears at the top of the feed and clears the composer, and focus returns to the text box. A server `VALIDATION_ERROR` on `content` shows inline; any other failure is a toast, and the text is kept.
 - PostCard: the avatar and name link to `/{username}` (with a `Lock` for a private account), and the time links to `/post/{id}`. Times are compact: "now", "5m", "3h", then "Mar 3", with the year for an earlier year, and the full date and time as a tooltip. An edited post adds "edited · {time}". The reply and like counts are read-only until likes (B9) make the like count a button.
+  - A deleted post renders as a tombstone: "This post was deleted", with no author, content or counts, and a "View thread" link to `/post/{id}` (its replies live there).
+  - A thread's focused post is marked `aria-current="page"`, shows its full date and time instead of a link to itself, and has larger text.
+- ThreadPage (`/post/:id`, spec 5.2): a header with Back (in-app history, else `/`) and the title "Post"; the ancestors root first, then the focused post, then its replies oldest first as an `InfiniteList` ("No replies yet" when empty). The thread and the first page of replies load in parallel. Ancestors and replies are `ThreadPostCard`s: a placeholder "This post is unavailable" (no link) for an `UnavailablePost`, else a `PostCard`. A post's time link focuses it, and the page content is keyed by the id so a new post loads afresh. With ancestors above it, the focused post is scrolled into view. A `404` (or a `400` for a malformed id) shows "Post not found"; any other failure shows "Try again".
 - Email verification (5.10):
   - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email". A resend answered with `409` (nothing to verify, e.g. verified on another device) refetches the current user, which hides the banner.
   - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
@@ -757,7 +761,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - rate limits (a sample)
   - avatar upload validation
 - **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
-- **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, and the profile private-view state.
+- **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, the thread view (ancestors, focused post, tombstones, unavailable placeholders, paginated replies, not found) and the profile private-view state.
 - **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`, and their own Mailpit (SMTP `1126`, web and REST API `8126`, bound to `127.0.0.1`), so E2E mail never reaches the dev inbox. Global setup migrates the database and runs the seed script on every run. Flows that change a password register a fresh account through the API, so the seeded users stay unchanged. Until B16 adds Settings → Deactivate, flow 6 deactivates through the API. Flows:
   1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
   2. User B follows A → A posts → B sees the "new posts" banner and the post.
@@ -864,7 +868,8 @@ Each Playwright flow (section 14) is written in the step that makes it possible,
 - **B3. Account recovery:** the reactivate, forgot-password and reset-password pages. E2E flows 6 and 7.
 - **B4. Email verification:** the verify-email page and `VerifyEmailBanner`.
 - **B5. Feed + composer:** `usePaginatedList` / `useInfiniteScroll`, `HomePage`, `Composer` (disabled while unverified) and `PostCard`. E2E flow 1.
-- **B6. Thread view:** `ThreadPage`, with replies, tombstones and "unavailable" placeholders.
+- **B6. Thread view:** `ThreadPage`, with replies, tombstones and "unavailable" placeholders, `useResource` and the shared `InfiniteList`. Read-only.
+- **B6b. Reply box:** the reply composer on the focused post (disabled while unverified, 5.10), with a published reply added to the replies. Needed before E2E flow 3 (B12).
 - **B7. Profiles + follows:** `ProfilePage` with tabs, the private-view state, follow lists, `FollowButton`, and the block / unblock action. E2E flow 5.
 - **B8. Search:** the search page.
 - **B9. Likes:** optimistic like with rollback.
