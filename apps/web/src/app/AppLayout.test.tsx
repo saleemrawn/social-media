@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
+import { serverConnect, serverPush } from '@/test/fakeSocket';
 import { aCurrentUser } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
@@ -123,6 +124,60 @@ describe('AppLayout', () => {
       expect(await screen.findByRole('link', { name: 'Notifications' })).not.toHaveTextContent(
         /\d/,
       );
+    });
+
+    test('updates the count when the server pushes a new one', async () => {
+      serveUnreadCount(3);
+      await renderSignedIn('/');
+      await screen.findByRole('link', { name: 'Notifications, 3 unread' });
+      serverConnect();
+
+      serverPush('notification:unread_count', { count: 5 });
+
+      expect(
+        await screen.findByRole('link', { name: 'Notifications, 5 unread' }),
+      ).toHaveTextContent('5');
+    });
+
+    test('fetches the count again whenever the socket connects', async () => {
+      await renderSignedIn('/');
+      await screen.findByRole('link', { name: 'Notifications' });
+      serveUnreadCount(4);
+
+      serverConnect();
+
+      expect(
+        await screen.findByRole('link', { name: 'Notifications, 4 unread' }),
+      ).toBeInTheDocument();
+    });
+
+    test('keeps a pushed count over a fetch that was already in flight', async () => {
+      await renderSignedIn('/');
+      await screen.findByRole('link', { name: 'Notifications' });
+      let answer: (count: number) => void = () => {};
+      let requests = 0;
+      server.use(
+        http.get('/api/notifications/unread-count', async () => {
+          requests += 1;
+          const count = await new Promise<number>((resolve) => {
+            answer = resolve;
+          });
+          return HttpResponse.json({ count });
+        }),
+      );
+      serverConnect();
+      await waitFor(() => expect(requests).toBe(1));
+
+      serverPush('notification:unread_count', { count: 2 });
+      answer(7);
+
+      expect(
+        await screen.findByRole('link', { name: 'Notifications, 2 unread' }),
+      ).toBeInTheDocument();
+      await act(async () => {});
+      expect(
+        screen.queryByRole('link', { name: 'Notifications, 7 unread' }),
+      ).not.toBeInTheDocument();
     });
 
     test('shows no badge, and no toast, when the count fails to load', async () => {

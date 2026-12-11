@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import type { MarkNotificationsReadRequest, NotificationDTO, Paginated } from '@odin/shared';
+import { serverConnect, serverPush } from '@/test/fakeSocket';
 import { aCurrentUser, aNotification, aPost, aUserSummary } from '@/test/fixtures';
 import { intersectAll } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
@@ -233,6 +234,47 @@ describe('NotificationsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await notification('Erin Hannon followed you')).toBeInTheDocument();
+  });
+
+  describe('live notifications', () => {
+    test('adds a pushed notification at the top as new, then marks it read', async () => {
+      const bodies = serveMarkRead();
+      serveNotifications({ '': page([aNotification({ id: 'n1', actor: DAVE, read: true })]) });
+      await renderPage();
+      await notification('Dave Lister followed you');
+      serverConnect();
+
+      serverPush('notification:new', {
+        notification: aNotification({ id: 'live', actor: CAROL }),
+      });
+
+      const rows = within(screen.getByRole('region', { name: 'Notifications' })).getAllByRole(
+        'article',
+      );
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveAccessibleName('Carol Danvers followed you');
+      expect(rows[1]).toHaveAccessibleName('Dave Lister followed you');
+      expect(
+        within(screen.getByRole('article', { name: 'Carol Danvers followed you' })).getByText(
+          'New',
+        ),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(bodies).toEqual([{ ids: ['live'] }]));
+    });
+
+    test('never lists a pushed notification twice', async () => {
+      serveMarkRead();
+      serveNotifications({ '': page([aNotification({ id: 'n1', actor: DAVE, read: true })]) });
+      await renderPage();
+      await notification('Dave Lister followed you');
+      serverConnect();
+
+      serverPush('notification:new', {
+        notification: aNotification({ id: 'n1', actor: DAVE, read: true }),
+      });
+
+      expect(screen.getAllByRole('article', { name: 'Dave Lister followed you' })).toHaveLength(1);
+    });
   });
 
   describe('follow requests tab', () => {

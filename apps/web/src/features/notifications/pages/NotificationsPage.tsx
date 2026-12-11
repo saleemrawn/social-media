@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { REALTIME_EVENTS } from '@odin/shared';
 import type { NotificationDTO } from '@odin/shared';
 import { FollowRequestList } from '@/features/follows';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
+import { useSocketEvent } from '@/shared/realtime';
 import { EmptyState, InfiniteList, Tabs } from '@/shared/ui';
 import type { InfiniteListMessages, TabItem } from '@/shared/ui';
 import { fetchNotifications } from '../api';
@@ -25,6 +27,10 @@ const MESSAGES: InfiniteListMessages = {
 
 function AllTab({ onReviewRequests }: { onReviewRequests: () => void }) {
   const notifications = usePaginatedList(fetchNotifications);
+  // A pushed notification arrives unread, so it is marked read like the rest.
+  useSocketEvent(REALTIME_EVENTS.NOTIFICATION_NEW, ({ notification }) => {
+    notifications.prepend(notification);
+  });
   useMarkShownRead(notifications.items);
 
   return (
@@ -52,7 +58,7 @@ function RequestsTab() {
 
 /**
  * `/notifications` (spec 5.7, section 11): the notifications, newest first, marked read as
- * they are shown, and the incoming follow requests in a second tab. Each tab mounts afresh,
+ * they are shown (live ones added at the top), and the incoming follow requests in a second tab. Each tab mounts afresh,
  * so a request settled on one shows up changed on the other.
  */
 export function NotificationsPage() {

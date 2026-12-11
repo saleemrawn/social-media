@@ -1,10 +1,17 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll } from 'vitest';
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
+import { resetSockets } from './fakeSocket';
 import { installIntersectionObserver, resetIntersectionObservers } from './intersectionObserver';
 import { server } from './server';
+
+// No test opens a real socket: every test file gets fake ones it drives with `fakeSocket.ts`.
+vi.mock('@/shared/realtime/socket', async () => {
+  const { createFakeSocket } = await import('./fakeSocket');
+  return { connectSocket: createFakeSocket };
+});
 
 installIntersectionObserver();
 
@@ -17,6 +24,7 @@ afterEach(() => {
   server.resetHandlers();
   setSession(null);
   resetClientState();
+  resetSockets();
   resetIntersectionObservers();
 });
 
