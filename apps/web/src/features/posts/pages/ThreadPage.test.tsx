@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { Paginated, PostDTO, ThreadPost, ThreadResponse } from '@odin/shared';
+import type {
+  CreatePostRequest,
+  Paginated,
+  PostDTO,
+  ThreadPost,
+  ThreadResponse,
+} from '@odin/shared';
 import { aCurrentUser, anUnavailablePost, aPost, aTombstone } from '@/test/fixtures';
 import { intersectAll } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
@@ -261,6 +267,85 @@ describe('ThreadPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/post/p2'));
     await waitFor(() => expect(focused()).toHaveTextContent('Focused post'));
+  });
+
+  describe('reply box', () => {
+    const replyBox = () =>
+      screen.findByRole('textbox', { name: `Reply to @${FOCUSED.author.username}` });
+
+    /** Answers `POST /posts` with `reply`, keeping the request body. */
+    function serveReply(reply: PostDTO) {
+      const sent: { body?: CreatePostRequest } = {};
+      server.use(
+        http.post('/api/posts', async ({ request }) => {
+          sent.body = (await request.json()) as CreatePostRequest;
+          return HttpResponse.json(reply, { status: 201 });
+        }),
+      );
+      return sent;
+    }
+
+    async function reply(text: string) {
+      await userEvent.click(await replyBox());
+      await userEvent.paste(text);
+      await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
+    }
+
+    test('sits between the focused post and its replies', async () => {
+      serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+      serveReplies({ p2: { '': page([]) } });
+      await renderThread();
+
+      const box = await replyBox();
+      const form = screen.getByRole('form', { name: 'Reply' });
+      expect(focused()?.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(form.compareDocumentPosition(await findReplies())).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    test('puts a published reply first and counts it on the focused post', async () => {
+      const posted = aPost({ id: 'p5', content: 'My new reply', parentId: 'p2' });
+      const sent = serveReply(posted);
+      serveThreads({ p2: { post: { ...FOCUSED, replyCount: 2 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([REPLY, SECOND_REPLY]) } });
+      await renderThread();
+      await within(await findReplies()).findByText('First reply');
+
+      await reply('My new reply');
+
+      expect(await screen.findByText('Reply posted')).toBeVisible();
+      expect(sent.body).toEqual({ content: 'My new reply', parentId: 'p2' });
+      expect(texts(replies())).toEqual([
+        expect.stringContaining('My new reply'),
+        expect.stringContaining('First reply'),
+        expect.stringContaining('Second reply'),
+      ]);
+      expect(within(focused() ?? document.body).getByText('3 replies')).toBeInTheDocument();
+    });
+
+    test('replaces "No replies yet" with the first reply', async () => {
+      serveReply(aPost({ id: 'p5', content: 'The first word', parentId: 'p2' }));
+      serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+      serveReplies({ p2: { '': page([]) } });
+      await renderThread();
+      await within(await findReplies()).findByRole('heading', { name: 'No replies yet' });
+
+      await reply('The first word');
+
+      expect(await within(replies()).findByText('The first word')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'No replies yet' })).not.toBeInTheDocument();
+      expect(within(focused() ?? document.body).getByText('1 reply')).toBeInTheDocument();
+    });
+
+    test('is not offered on a deleted post', async () => {
+      serveThreads({ d2: { post: aTombstone({ id: 'd2' }), ancestors: [] } });
+      serveReplies({ d2: { '': page([REPLY]) } });
+      await renderThread('/post/d2');
+
+      await within(await findReplies()).findByText('First reply');
+      expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument();
+    });
   });
 
   test('goes home from Back when the thread was opened directly', async () => {

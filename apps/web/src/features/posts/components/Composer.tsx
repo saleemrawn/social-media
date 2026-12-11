@@ -19,6 +19,37 @@ const TEXTAREA_CLASSES =
 export interface ComposerProps {
   /** Called with the published post, e.g. to show it at the top of the feed. */
   onPosted: (post: PostDTO) => void;
+  /** Makes this a reply box for that post: the reply's `parentId` and the author to address. */
+  replyTo?: { id: string; username: string };
+}
+
+interface ComposerCopy {
+  form: string;
+  label: string;
+  placeholder: string;
+  submit: string;
+  published: string;
+  unverifiedHint: string;
+}
+
+const POST_COPY: ComposerCopy = {
+  form: 'New post',
+  label: "What's happening?",
+  placeholder: "What's happening?",
+  submit: 'Post',
+  published: 'Post published',
+  unverifiedHint: 'Verify your email to post — see the banner above.',
+};
+
+function replyCopy(username: string): ComposerCopy {
+  return {
+    form: 'Reply',
+    label: `Reply to @${username}`,
+    placeholder: 'Post your reply',
+    submit: 'Reply',
+    published: 'Reply posted',
+    unverifiedHint: 'Verify your email to reply — see the banner above.',
+  };
 }
 
 function counterLabel(remaining: number): string {
@@ -32,11 +63,13 @@ function counterClasses(remaining: number): string {
 }
 
 /**
- * Writes a new top-level post (spec section 11). The counter measures the trimmed text in code
- * points, as the API does, and Post stays disabled until the text is valid. An unverified user
- * sees it disabled, with a pointer to the verification banner (spec 5.10).
+ * Writes a new top-level post, or with `replyTo` a reply (spec section 11). The counter measures
+ * the trimmed text in code points, as the API does, and the submit button stays disabled until
+ * the text is valid. An unverified user sees it disabled, with a pointer to the verification
+ * banner (spec 5.10).
  */
-export function Composer({ onPosted }: ComposerProps) {
+export function Composer({ onPosted, replyTo }: ComposerProps) {
+  const copy = replyTo === undefined ? POST_COPY : replyCopy(replyTo.username);
   const { emailVerified, avatarUrl, displayName } = useCurrentUser();
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +95,13 @@ export function Composer({ onPosted }: ComposerProps) {
     setIsSubmitting(true);
     setError(null);
     try {
-      const post = await createPost({ content });
+      const post = await createPost(
+        replyTo === undefined ? { content } : { content, parentId: replyTo.id },
+      );
       setContent('');
       // The Post button that had focus is now disabled; keep the keyboard in the composer.
       textareaRef.current?.focus();
-      notify.success('Post published');
+      notify.success(copy.published);
       onPosted(post);
     } catch (failure) {
       const message = fieldErrors(failure).content;
@@ -83,7 +118,7 @@ export function Composer({ onPosted }: ComposerProps) {
 
   return (
     <form
-      aria-label="New post"
+      aria-label={copy.form}
       noValidate
       onSubmit={(event) => void handleSubmit(event)}
       className="flex gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800"
@@ -91,14 +126,14 @@ export function Composer({ onPosted }: ComposerProps) {
       <Avatar src={avatarUrl} name={displayName} className="hidden sm:inline-flex" />
       <div className="min-w-0 flex-1">
         <label htmlFor={ids.field} className="sr-only">
-          What&apos;s happening?
+          {copy.label}
         </label>
         <textarea
           ref={textareaRef}
           id={ids.field}
           name="content"
           rows={3}
-          placeholder="What's happening?"
+          placeholder={copy.placeholder}
           value={content}
           disabled={!emailVerified}
           // Read-only, not disabled, while sending: focus stays put and nothing typed is lost.
@@ -113,7 +148,7 @@ export function Composer({ onPosted }: ComposerProps) {
         />
         {!emailVerified && (
           <p id={ids.hint} className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Verify your email to post — see the banner above.
+            {copy.unverifiedHint}
           </p>
         )}
         {error !== null && (
@@ -129,7 +164,7 @@ export function Composer({ onPosted }: ComposerProps) {
             </span>
           </span>
           <Button type="submit" disabled={!canPost} isLoading={isSubmitting}>
-            Post
+            {copy.submit}
           </Button>
         </div>
       </div>

@@ -9,14 +9,15 @@ import { setSession } from '@/shared/api';
 import { aCurrentUser, anAuthResponse, aPost } from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
 import { Composer } from './Composer';
+import type { ComposerProps } from './Composer';
 
-function renderComposer(user: CurrentUser = aCurrentUser()) {
+function renderComposer(user: CurrentUser = aCurrentUser(), replyTo?: ComposerProps['replyTo']) {
   // A settled session: no boot-time refresh.
   setSession(anAuthResponse({ user }));
   const onPosted = vi.fn<(post: PostDTO) => void>();
   render(
     <Providers>
-      <Composer onPosted={onPosted} />
+      <Composer onPosted={onPosted} replyTo={replyTo} />
     </Providers>,
   );
   return { onPosted };
@@ -161,5 +162,51 @@ describe('Composer', () => {
     expect(textbox()).toHaveValue('Hello');
     expect(postButton()).toBeEnabled();
     expect(onPosted).not.toHaveBeenCalled();
+  });
+
+  describe('as a reply box', () => {
+    const REPLY_TO = { id: 'parent-post', username: 'bob' };
+    const replyBox = () => screen.getByRole('textbox', { name: 'Reply to @bob' });
+    const replyButton = () => screen.getByRole('button', { name: 'Reply' });
+
+    test('is labelled as a reply to the author', () => {
+      renderComposer(aCurrentUser(), REPLY_TO);
+
+      expect(screen.getByRole('form', { name: 'Reply' })).toBeInTheDocument();
+      expect(replyBox()).toHaveAttribute('placeholder', 'Post your reply');
+      expect(replyButton()).toBeDisabled();
+    });
+
+    test('publishes the reply to the parent post and hands it on', async () => {
+      const created = aPost({ id: 'new-reply', content: 'Nice', parentId: REPLY_TO.id });
+      let body: CreatePostRequest | undefined;
+      server.use(
+        http.post('/api/posts', async ({ request }) => {
+          body = (await request.json()) as CreatePostRequest;
+          return HttpResponse.json(created, { status: 201 });
+        }),
+      );
+      const { onPosted } = renderComposer(aCurrentUser(), REPLY_TO);
+
+      await userEvent.click(replyBox());
+      await userEvent.paste('Nice');
+      await userEvent.click(replyButton());
+
+      expect(await screen.findByText('Reply posted')).toBeVisible();
+      expect(body).toEqual({ content: 'Nice', parentId: REPLY_TO.id });
+      expect(onPosted).toHaveBeenCalledWith(created);
+      expect(replyBox()).toHaveValue('');
+      expect(replyBox()).toHaveFocus();
+    });
+
+    test('is disabled with a hint while the email is unverified', () => {
+      renderComposer(aCurrentUser({ emailVerified: false }), REPLY_TO);
+
+      expect(replyBox()).toBeDisabled();
+      expect(replyButton()).toBeDisabled();
+      expect(replyBox()).toHaveAccessibleDescription(
+        `Verify your email to reply — see the banner above. ${POST_MAX_LENGTH} characters left`,
+      );
+    });
   });
 });

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
-import type { ThreadPost } from '@odin/shared';
+import type { PostDTO, ThreadPost } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
 import { Button, EmptyState, InfiniteList, PageHeader, Spinner } from '@/shared/ui';
 import type { InfiniteListMessages } from '@/shared/ui';
 import { fetchReplies, fetchThread } from '../api';
+import { Composer } from '../components/Composer';
 import { PostCard } from '../components/PostCard';
 import { ThreadPostCard } from '../components/ThreadPostCard';
 
@@ -35,7 +36,8 @@ function ThreadError({ onRetry }: { onRetry: () => void }) {
 
 /**
  * One post's thread. Keyed by the post id, so focusing another post starts afresh. The thread
- * and the first page of replies load in parallel.
+ * and the first page of replies load in parallel. A live focused post gets a reply box, and a
+ * published reply goes to the top of the replies.
  */
 function Thread({ postId }: { postId: string }) {
   const thread = useResource(
@@ -48,6 +50,8 @@ function Thread({ postId }: { postId: string }) {
     ),
   );
   const focusedRef = useRef<HTMLDivElement>(null);
+  // Replies published here, added to the focused post's count until the thread is reloaded.
+  const [addedReplies, setAddedReplies] = useState(0);
   const hasAncestors = (thread.data?.ancestors.length ?? 0) > 0;
 
   // With earlier posts above it, the focused post would start off-screen.
@@ -73,6 +77,12 @@ function Thread({ postId }: { postId: string }) {
   }
 
   const { post, ancestors } = thread.data;
+
+  function handleReplied(reply: PostDTO): void {
+    replies.prepend(reply);
+    setAddedReplies((count) => count + 1);
+  }
+
   return (
     <>
       {hasAncestors && (
@@ -92,8 +102,15 @@ function Thread({ postId }: { postId: string }) {
         ref={focusedRef}
         className="scroll-mt-12 border-b border-zinc-200 bg-sky-50/50 md:scroll-mt-0 dark:border-zinc-800 dark:bg-sky-950/20"
       >
-        <PostCard post={post} isFocused />
+        <PostCard post={{ ...post, replyCount: post.replyCount + addedReplies }} isFocused />
       </div>
+      {/* A deleted post takes no replies (spec 5.2). */}
+      {!post.deleted && (
+        <Composer
+          replyTo={{ id: post.id, username: post.author.username }}
+          onPosted={handleReplied}
+        />
+      )}
       <InfiniteList<ThreadPost>
         list={replies}
         label="Replies"
