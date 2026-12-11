@@ -5,6 +5,7 @@ import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
 import { resetSockets } from './fakeSocket';
 import { installIntersectionObserver, resetIntersectionObservers } from './intersectionObserver';
+import { sendFormDataAsMultipartText } from './multipart';
 import { server } from './server';
 
 // No test opens a real socket: every test file gets fake ones it drives with `fakeSocket.ts`.
@@ -17,6 +18,8 @@ installIntersectionObserver();
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
+  // Over MSW's patched fetch, so the encoded body is what MSW sees.
+  sendFormDataAsMultipartText();
 });
 
 afterEach(() => {

@@ -1,7 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { LoginRequest, ReactivateRequest, RegisterRequest } from '@odin/shared';
-import { ApiError, getSession, refreshSession, setSession, subscribe } from '@/shared/api';
+import {
+  ApiError,
+  getSession,
+  refreshSession,
+  setSession,
+  subscribe,
+  updateSessionUser,
+} from '@/shared/api';
 import { notify } from '@/shared/ui';
 import * as authApi from './api';
 import { AuthContext } from './AuthContext';
@@ -31,10 +38,8 @@ async function logout(): Promise<void> {
 }
 
 async function refreshCurrentUser(): Promise<void> {
-  const user = await authApi.fetchCurrentUser();
-  const session = getSession();
-  // A sign-out while the request was in flight wins: never revive a cleared session.
-  if (session) setSession({ ...session, user });
+  // A sign-out while the request was in flight wins: this never revives a cleared session.
+  updateSessionUser(await authApi.fetchCurrentUser());
 }
 
 function isUnauthorized(error: unknown): boolean {

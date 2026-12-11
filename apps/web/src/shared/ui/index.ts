@@ -7,6 +7,7 @@ export { Modal, type ModalProps } from './Modal';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { Spinner, type SpinnerProps } from './Spinner';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
+export { TextAreaField, type TextAreaFieldProps } from './TextAreaField';
 export { TextField, type TextFieldProps } from './TextField';
 export { ERROR_TOAST_MS, notify, SUCCESS_TOAST_MS } from './toast';
 export { Toaster } from './Toaster';

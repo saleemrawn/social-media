@@ -1,5 +1,6 @@
 export type { AuthStatus } from './AuthContext';
 export { AuthProvider } from './AuthProvider';
+export { toCurrentUser } from './currentUser';
 export { AuthLayout } from './components/AuthLayout';
 export { LogoutButton } from './components/LogoutButton';
 export { PublicOnlyRoute } from './components/PublicOnlyRoute';

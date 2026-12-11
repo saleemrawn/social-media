@@ -61,6 +61,27 @@ describe('api requests', () => {
     });
   });
 
+  test('sends a FormData body as multipart, leaving the content type to fetch', async () => {
+    setSession(OLD);
+    server.use(
+      // Node's multipart parser can't build files under jsdom (test/multipart.ts), so read the text.
+      http.put('/api/upload', async ({ request }) =>
+        HttpResponse.json({
+          type: request.headers.get('content-type'),
+          body: await request.text(),
+        }),
+      ),
+    );
+    const body = new FormData();
+    body.append('avatar', new File(['image-bytes'], 'me.png', { type: 'image/png' }));
+
+    const result = await api.put<{ type: string; body: string }>('/upload', body);
+
+    expect(result.type).toMatch(/^multipart\/form-data; boundary=/);
+    expect(result.body).toContain('name="avatar"; filename="me.png"');
+    expect(result.body).toContain('image-bytes');
+  });
+
   test('sends no Authorization header while signed out', async () => {
     server.use(
       http.get('/api/open', ({ request }) =>

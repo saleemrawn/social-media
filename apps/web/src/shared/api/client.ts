@@ -31,12 +31,14 @@ async function send(
 ) {
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  // fetch sets a FormData body's multipart content type itself, boundary included.
+  const isMultipart = body instanceof FormData;
+  if (body !== undefined && !isMultipart) headers.set('Content-Type', 'application/json');
   try {
     return await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isMultipart ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -120,7 +122,10 @@ export function resetClientState(): void {
   refreshInFlight = null;
 }
 
-/** Typed calls to `/api` (spec section 11): JSON in and out, bearer auth, refresh-and-retry. */
+/**
+ * Typed calls to `/api` (spec section 11): JSON in (or a `FormData` body, sent as multipart) and
+ * out, bearer auth, refresh-and-retry.
+ */
 export const api = Object.freeze({
   get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>

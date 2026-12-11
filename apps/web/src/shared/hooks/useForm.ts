@@ -22,7 +22,7 @@ export interface FieldProps {
   name: string;
   value: string;
   error: string | undefined;
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
 }
 
 /**
@@ -84,7 +84,14 @@ export function useForm<F extends string>({
     }
   }
 
-  return { values, errors, formError, isSubmitting, fieldProps, handleSubmit };
+  /** Replaces the values (e.g. with what the server saved) and clears every error. */
+  function reset(nextValues: FormValues<F>): void {
+    setValues(nextValues);
+    setErrors({} as FormErrors<F>);
+    setFormError(null);
+  }
+
+  return { values, errors, formError, isSubmitting, fieldProps, handleSubmit, reset };
 }
 
 /** Only the errors for this form's fields; details for anything else are ignored. */

@@ -11,6 +11,7 @@ import type {
   VerifyEmailRequest,
 } from '@odin/shared';
 import { api } from '@/shared/api';
+import { toCurrentUser } from './currentUser';
 
 /** A 401 from these means bad credentials or no session, never an expired access token. */
 const NO_RETRY = { retryOnUnauthorized: false } as const;
@@ -54,7 +55,5 @@ export function resendVerificationEmail(): Promise<void> {
 
 /** The signed-in user as the session holds it: `GET /me` without the profile-only `bio`. */
 export async function fetchCurrentUser(): Promise<CurrentUser> {
-  const { id, username, displayName, avatarUrl, isPrivate, email, emailVerified, pendingEmail } =
-    await api.get<Me>('/me');
-  return { id, username, displayName, avatarUrl, isPrivate, email, emailVerified, pendingEmail };
+  return toCurrentUser(await api.get<Me>('/me'));
 }

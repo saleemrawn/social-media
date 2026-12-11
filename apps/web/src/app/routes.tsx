@@ -15,14 +15,11 @@ import { NotificationsPage } from '@/features/notifications';
 import { ThreadPage } from '@/features/posts';
 import { FollowListPage, ProfilePage } from '@/features/profile';
 import { SearchPage } from '@/features/search';
+import { SettingsPage } from '@/features/settings';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
-import { PlaceholderPage } from './PlaceholderPage';
 
-/**
- * Route table (spec section 11). Each placeholder is replaced by its feature's page in the
- * step that builds it.
- */
+/** Route table (spec section 11). */
 export const routes: RouteObject[] = [
   {
     element: <PublicOnlyRoute />,
@@ -53,7 +50,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <HomePage /> },
           { path: 'search', element: <SearchPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
-          { path: 'settings', element: <PlaceholderPage title="Settings" /> }, // B13–B16
+          { path: 'settings', element: <SettingsPage /> }, // B14–B16 add its other tabs
           { path: 'post/:id', element: <ThreadPage /> },
           // Below the fixed paths, which reserved usernames keep free (spec section 11).
           { path: ':username', element: <ProfilePage /> },

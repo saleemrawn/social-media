@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { anAuthResponse } from '@/test/fixtures';
-import { getSession, setSession, subscribe } from './session';
+import { aCurrentUser, anAuthResponse } from '@/test/fixtures';
+import { getSession, setSession, subscribe, updateSessionUser } from './session';
 
 describe('session store', () => {
   const unsubscribers: (() => void)[] = [];
@@ -41,6 +41,31 @@ describe('session store', () => {
 
     setSession(null);
 
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test('merges changes into the signed-in user, keeping the token, and tells subscribers', () => {
+    setSession(anAuthResponse({ accessToken: 'token-1' }));
+    const listener = vi.fn();
+    unsubscribers.push(subscribe(listener));
+
+    updateSessionUser({ displayName: 'Alice L.', avatarUrl: null });
+
+    const expected = anAuthResponse({
+      accessToken: 'token-1',
+      user: aCurrentUser({ displayName: 'Alice L.', avatarUrl: null }),
+    });
+    expect(getSession()).toEqual(expected);
+    expect(listener).toHaveBeenCalledWith(expected);
+  });
+
+  test('changes nothing while signed out, so a sign-out mid-request wins', () => {
+    const listener = vi.fn();
+    unsubscribers.push(subscribe(listener));
+
+    updateSessionUser({ displayName: 'Alice L.' });
+
+    expect(getSession()).toBeNull();
     expect(listener).not.toHaveBeenCalled();
   });
 });

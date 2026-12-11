@@ -1,4 +1,4 @@
-import type { AuthResponse } from '@odin/shared';
+import type { AuthResponse, CurrentUser } from '@odin/shared';
 
 /** The signed-in session, in memory only (spec section 6): the access token and the user. */
 export type Session = AuthResponse;
@@ -23,6 +23,15 @@ export function setSession(session: Session | null): void {
   listeners.forEach((listener) => {
     listener(session);
   });
+}
+
+/**
+ * Merges changes into the signed-in user (e.g. a saved profile or a new avatar), keeping the
+ * access token. Signed out, it does nothing: a sign-out while the request was in flight wins.
+ */
+export function updateSessionUser(changes: Partial<CurrentUser>): void {
+  if (current === null) return;
+  setSession({ ...current, user: { ...current.user, ...changes } });
 }
 
 export function subscribe(listener: Listener): () => void {

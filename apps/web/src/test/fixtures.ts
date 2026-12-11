@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   CurrentUser,
+  Me,
   NotificationDTO,
   PostDTO,
   Profile,
@@ -22,6 +23,11 @@ export function aCurrentUser(overrides: Partial<CurrentUser> = {}): CurrentUser 
     pendingEmail: null,
     ...overrides,
   };
+}
+
+/** `GET /me`: Alice with her bio. */
+export function aMe(overrides: Partial<Me> = {}): Me {
+  return { ...aCurrentUser(), bio: 'Curious about everything.', ...overrides };
 }
 
 export function anAuthResponse(overrides: Partial<AuthResponse> = {}): AuthResponse {
