@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { DeactivateRequest } from '@odin/shared';
-import { registerAccount } from './accounts';
+import { logInWith, logOut, registerAccount } from './accounts';
 import { latestLinkTo } from './mailpit';
 
 const NEW_PASSWORD = 'brand-new-password';
@@ -10,23 +10,9 @@ const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 
 const loginHeading = (page: Page) =>
   page.getByRole('heading', { level: 1, name: 'Log in to Odin' });
 
-async function logIn(page: Page, identifier: string, password: string) {
-  await page.getByLabel('Email or username').fill(identifier);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Log in' }).click();
-}
-
-async function logOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('button', { name: 'Log out' })
-    .click();
-  await expect(loginHeading(page)).toBeVisible();
-}
-
 /** The old password is refused and the new one signs in (flows 6 and 7). */
 async function expectOnlyNewPasswordWorks(page: Page, identifier: string, oldPassword: string) {
-  await logIn(page, identifier, oldPassword);
+  await logInWith(page, identifier, oldPassword);
   await expect(page.getByRole('alert')).toHaveText('Incorrect email/username or password');
 
   await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
@@ -48,7 +34,7 @@ test('flow 6: a deactivated account logs in, is sent to /reactivate and comes ba
   expect(deactivated.status()).toBe(204);
 
   await page.goto('/login');
-  await logIn(page, account.email, account.password);
+  await logInWith(page, account.email, account.password);
 
   await expect(page).toHaveURL(/\/reactivate$/);
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue(account.email);

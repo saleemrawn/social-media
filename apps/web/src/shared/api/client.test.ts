@@ -258,3 +258,101 @@ describe('refreshSession', () => {
     expect(request).toHaveBeenCalledWith('odin:refresh', expect.any(Function));
   });
 });
+
+/** A `navigator.locks` that really queues: one holder per name at a time, waiters in order. */
+function stubWebLocks() {
+  const tails = new Map<string, Promise<unknown>>();
+  const request = vi.fn((name: string, callback: () => Promise<unknown>) => {
+    const run = (tails.get(name) ?? Promise.resolve()).then(callback);
+    tails.set(
+      name,
+      run.catch(() => {}),
+    );
+    return run;
+  });
+  vi.stubGlobal('navigator', { ...navigator, locks: { request } });
+  return request;
+}
+
+/** A promise to settle by hand. */
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe('requests that hold the refresh lock', () => {
+  test('keep a refresh started meanwhile waiting until their response is in', async () => {
+    setSession(OLD);
+    stubWebLocks();
+    const events: string[] = [];
+    const received = deferred();
+    server.use(
+      http.post('/api/auth/refresh', () => {
+        events.push('refresh');
+        return HttpResponse.json(NEW);
+      }),
+      http.patch('/api/me/password', async () => {
+        received.resolve();
+        // Long enough for an unlocked refresh to reach the server first.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        events.push('password changed');
+        return HttpResponse.json(NEW);
+      }),
+    );
+
+    const change = api.patch('/me/password', {}, { holdsRefreshLock: true });
+    await received.promise;
+    await Promise.all([change, refreshSession()]);
+
+    expect(events).toEqual(['password changed', 'refresh']);
+  });
+
+  test('refresh a 401 inside the lock and retry, without waiting on themselves', async () => {
+    setSession(OLD);
+    const locks = stubWebLocks();
+    const refresh = refreshEndpoint();
+    const seen: (string | null)[] = [];
+    server.use(
+      http.patch('/api/me/password', ({ request }) => {
+        const auth = request.headers.get('authorization');
+        seen.push(auth);
+        return auth === `Bearer ${NEW.accessToken}`
+          ? HttpResponse.json({ ok: true })
+          : apiError(401, 'UNAUTHORIZED', 'Token expired');
+      }),
+    );
+
+    expect(await api.patch('/me/password', {}, { holdsRefreshLock: true })).toEqual({ ok: true });
+
+    expect(refresh.count).toBe(1);
+    expect(seen).toEqual(['Bearer old-token', 'Bearer new-token']);
+    expect(locks).toHaveBeenCalledTimes(1);
+  });
+
+  test('read the token once they hold the lock', async () => {
+    setSession(OLD);
+    stubWebLocks();
+    refreshEndpoint();
+    const seen = protectedEndpoint();
+
+    const refreshed = refreshSession();
+    const request = api.get('/thing', { holdsRefreshLock: true });
+
+    expect(await request).toEqual({ ok: true });
+    await refreshed;
+    expect(seen).toEqual(['Bearer new-token']);
+  });
+
+  test('are the only requests that take the lock', async () => {
+    setSession(NEW);
+    const locks = stubWebLocks();
+    protectedEndpoint();
+
+    await api.get('/thing');
+
+    expect(locks).not.toHaveBeenCalled();
+  });
+});

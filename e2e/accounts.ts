@@ -34,11 +34,25 @@ export async function registerAccount(request: APIRequestContext): Promise<Accou
   return { username, email: input.email, password: input.password, accessToken };
 }
 
+/** Fills in and submits the login page, which must be open, without waiting for the outcome. */
+export async function logInWith(page: Page, identifier: string, password: string): Promise<void> {
+  await page.getByLabel('Email or username').fill(identifier);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+}
+
+/** Logs out from the main navigation and waits for the login page. */
+export async function logOut(page: Page): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name: 'Log out' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Log in to Odin' })).toBeVisible();
+}
+
 /** Logs a seeded user in through the login page and waits for Home. */
 export async function logIn(page: Page, username: string): Promise<void> {
   await page.goto('/login');
-  await page.getByLabel('Email or username').fill(username);
-  await page.getByLabel('Password', { exact: true }).fill(SEED_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await logInWith(page, username, SEED_PASSWORD);
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 }

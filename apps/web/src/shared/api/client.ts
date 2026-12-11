@@ -16,6 +16,12 @@ export interface RequestOptions {
    * this off: their 401 means bad credentials or no session, not an expired access token.
    */
   retryOnUnauthorized?: boolean;
+  /**
+   * Hold the `odin:refresh` lock for the whole request, for one whose response rotates the
+   * refresh cookie (a password change, spec section 8): no refresh, in this tab or another, can
+   * then send the cookie it revokes. The token is read once the lock is held.
+   */
+  holdsRefreshLock?: boolean;
 }
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -58,17 +64,37 @@ async function parse<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function request<T>(
+function request<T>(
   method: Method,
   path: string,
   body: unknown,
-  { signal, retryOnUnauthorized = true }: RequestOptions = {},
+  { signal, retryOnUnauthorized = true, holdsRefreshLock = false }: RequestOptions = {},
+): Promise<T> {
+  const attempt = { method, path, body, signal, retryOnUnauthorized };
+  if (!holdsRefreshLock) return sendWithRetry<T>(attempt, refreshSession);
+  // Web Locks aren't reentrant: inside the lock a 401 refreshes directly, since
+  // `refreshSession` would wait for the lock this request holds.
+  return withRefreshLock(() => sendWithRetry<T>(attempt, runRefresh));
+}
+
+interface Attempt {
+  method: Method;
+  path: string;
+  body: unknown;
+  signal: AbortSignal | undefined;
+  retryOnUnauthorized: boolean;
+}
+
+/** Sends the request; on a 401 it retries once with a refreshed token (spec section 6). */
+async function sendWithRetry<T>(
+  { method, path, body, signal, retryOnUnauthorized }: Attempt,
+  refresh: () => Promise<AuthResponse>,
 ): Promise<T> {
   const token = getSession()?.accessToken ?? null;
   const response = await send(method, path, body, token, signal);
   if (response.status !== UNAUTHORIZED || !retryOnUnauthorized) return parse<T>(response);
 
-  const retryToken = await tokenForRetry(token);
+  const retryToken = await tokenForRetry(token, refresh);
   if (retryToken === null) return parse<T>(response);
 
   const retried = await send(method, path, body, retryToken, signal);
@@ -80,11 +106,14 @@ async function request<T>(
  * The token to retry a 401 with: one another request has refreshed meanwhile, else a fresh
  * one. Null when the session can't be refreshed (the user is then signed out).
  */
-async function tokenForRetry(staleToken: string | null): Promise<string | null> {
+async function tokenForRetry(
+  staleToken: string | null,
+  refresh: () => Promise<AuthResponse>,
+): Promise<string | null> {
   const current = getSession()?.accessToken ?? null;
   if (current !== null && current !== staleToken) return current;
   try {
-    return (await refreshSession()).accessToken;
+    return (await refresh()).accessToken;
   } catch {
     return null;
   }

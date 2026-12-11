@@ -5,6 +5,7 @@ export { AuthLayout } from './components/AuthLayout';
 export { LogoutButton } from './components/LogoutButton';
 export { PublicOnlyRoute } from './components/PublicOnlyRoute';
 export { RequireAuth } from './components/RequireAuth';
+export { ResendVerificationButton } from './components/ResendVerificationButton';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 export { LoginPage } from './pages/LoginPage';
 export { ReactivatePage } from './pages/ReactivatePage';
