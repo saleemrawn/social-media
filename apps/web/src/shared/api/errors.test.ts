@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ApiError, fieldErrors, NetworkError } from './errors';
+import { ApiError, fieldErrors, isApiStatus, NetworkError } from './errors';
 
 describe('ApiError.fromResponse', () => {
   test('reads the error envelope and Retry-After', async () => {
@@ -73,5 +73,22 @@ describe('fieldErrors', () => {
     ['a plain error', new Error('boom')],
   ])('returns no field errors for %s', (_label, error) => {
     expect(fieldErrors(error)).toEqual({});
+  });
+});
+
+describe('isApiStatus', () => {
+  const notFound = new ApiError(404, 'NOT_FOUND', 'Not found');
+
+  test('is true for an ApiError with one of the statuses', () => {
+    expect(isApiStatus(notFound, 400, 404)).toBe(true);
+  });
+
+  test('is false for an ApiError with another status', () => {
+    expect(isApiStatus(notFound, 403)).toBe(false);
+  });
+
+  test('is false for anything that is not an ApiError', () => {
+    expect(isApiStatus(new NetworkError(new Error('offline')), 404)).toBe(false);
+    expect(isApiStatus(null, 404)).toBe(false);
   });
 });

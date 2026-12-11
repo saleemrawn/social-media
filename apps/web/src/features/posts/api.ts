@@ -5,7 +5,7 @@ import type {
   ThreadPost,
   ThreadResponse,
 } from '@odin/shared';
-import { api } from '@/shared/api';
+import { api, withCursor } from '@/shared/api';
 
 function postPath(id: string): string {
   return `/posts/${encodeURIComponent(id)}`;
@@ -27,6 +27,5 @@ export function fetchReplies(
   cursor: string | null,
   signal: AbortSignal,
 ): Promise<Paginated<ThreadPost>> {
-  const query = cursor === null ? '' : `?${new URLSearchParams({ cursor }).toString()}`;
-  return api.get<Paginated<ThreadPost>>(`${postPath(id)}/replies${query}`, { signal });
+  return api.get<Paginated<ThreadPost>>(withCursor(`${postPath(id)}/replies`, cursor), { signal });
 }

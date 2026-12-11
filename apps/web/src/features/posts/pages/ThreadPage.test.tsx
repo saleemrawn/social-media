@@ -154,7 +154,8 @@ describe('ThreadPage', () => {
     await renderThread();
 
     await screen.findByText('Focused post');
-    expect(scrollIntoView).toHaveBeenCalledOnce();
+    // The scroll runs in an effect after the render that shows the post.
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce());
     expect(scrollIntoView.mock.contexts[0]).toContainElement(focused() ?? null);
   });
 

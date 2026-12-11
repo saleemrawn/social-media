@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { formatFullTime, formatPostTime } from './formatPostTime';
+import { formatFullTime, formatJoinDate, formatPostTime } from './formatPostTime';
 
 // Midday UTC, so the calendar date is the same in every time zone the tests may run in.
 const NOW = new Date('2026-06-15T12:00:00Z');
@@ -55,5 +55,15 @@ describe('formatFullTime', () => {
 
   test('gives an empty string for an invalid timestamp instead of throwing', () => {
     expect(formatFullTime('')).toBe('');
+  });
+});
+
+describe('formatJoinDate', () => {
+  test('gives the month and year an account was created', () => {
+    expect(formatJoinDate('2025-03-15T12:00:00Z')).toBe('Joined March 2025');
+  });
+
+  test('gives an empty string for an invalid timestamp instead of throwing', () => {
+    expect(formatJoinDate('not a date')).toBe('');
   });
 });

@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
-import { aCurrentUser, aPost } from '@/test/fixtures';
+import { aCurrentUser, aPost, aProfile } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
 import { server } from '@/test/server';
 
@@ -82,6 +82,28 @@ describe('routes', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Post' })).toBeInTheDocument();
     expect(await screen.findByText('Threaded')).toBeInTheDocument();
+  });
+
+  test("renders /:username as that user's profile", async () => {
+    server.use(
+      http.get('/api/users/bob', () => HttpResponse.json(aProfile())),
+      http.get('/api/users/bob/posts', () => HttpResponse.json({ items: [], nextCursor: null })),
+    );
+    renderRoute('/bob', { signedInAs: aCurrentUser() });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bob Builder' }),
+    ).toBeInTheDocument();
+  });
+
+  test.each([
+    ['/bob/followers', 'Followers'],
+    ['/bob/following', 'Following'],
+  ])('renders %s as the %s list', async (path, title) => {
+    server.use(http.get(`/api${path}`, () => HttpResponse.json({ items: [], nextCursor: null })));
+    renderRoute(path, { signedInAs: aCurrentUser() });
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 
   test('renders a not-found page with a way home for unknown paths', async () => {

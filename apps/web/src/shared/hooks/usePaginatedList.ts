@@ -14,6 +14,8 @@ interface ListState<T> {
   nextCursor: string | null;
   /** The first page: `error` leaves nothing to page from, so only `retry` helps. */
   status: ListStatus;
+  /** Why the first page failed, e.g. to tell a 403 apart; null unless `status` is `error`. */
+  error: unknown;
   isLoadingMore: boolean;
   hasLoadMoreFailed: boolean;
 }
@@ -22,6 +24,7 @@ const INITIAL_STATE: ListState<never> = {
   items: [],
   nextCursor: null,
   status: 'loading',
+  error: null,
   isLoadingMore: false,
   hasLoadMoreFailed: false,
 };
@@ -59,8 +62,10 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
           status: 'ready',
         }));
       },
-      () => {
-        if (!controller.signal.aborted) setState((current) => ({ ...current, status: 'error' }));
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState((current) => ({ ...current, status: 'error', error }));
+        }
       },
     );
     return () => controller.abort();
@@ -100,7 +105,7 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
   /** Requests whichever page failed again: the first one, or the next one. */
   function retry(): void {
     if (state.status === 'error') {
-      setState((current) => ({ ...current, status: 'loading' }));
+      setState((current) => ({ ...current, status: 'loading', error: null }));
       setFirstPageAttempt((attempt) => attempt + 1);
     } else if (state.hasLoadMoreFailed) {
       loadMore();
@@ -117,6 +122,7 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
   return {
     items: state.items,
     status: state.status,
+    error: state.error,
     isLoadingMore: state.isLoadingMore,
     hasLoadMoreFailed: state.hasLoadMoreFailed,
     hasMore: state.status === 'ready' && state.nextCursor !== null,

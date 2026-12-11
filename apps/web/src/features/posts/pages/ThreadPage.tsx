@@ -1,18 +1,14 @@
-import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import type { ThreadPost } from '@odin/shared';
-import { ApiError } from '@/shared/api';
+import { isApiStatus } from '@/shared/api';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, EmptyState, Icon, InfiniteList, Spinner } from '@/shared/ui';
+import { Button, EmptyState, InfiniteList, PageHeader, Spinner } from '@/shared/ui';
 import type { InfiniteListMessages } from '@/shared/ui';
 import { fetchReplies, fetchThread } from '../api';
 import { PostCard } from '../components/PostCard';
 import { ThreadPostCard } from '../components/ThreadPostCard';
-
-/** The first entry of a history stack has this key, so there is no in-app page to go back to. */
-const FIRST_HISTORY_KEY = 'default';
 
 const REPLIES_MESSAGES: InfiniteListMessages = {
   loading: 'Loading replies',
@@ -23,26 +19,7 @@ const REPLIES_MESSAGES: InfiniteListMessages = {
 
 /** A missing, hidden or fully deleted post is a 404, and an id that isn't a UUID a 400. */
 function isNotFound(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.status === 400);
-}
-
-function ThreadHeader() {
-  const navigate = useNavigate();
-  const { key } = useLocation();
-
-  function goBack(): void {
-    if (key === FIRST_HISTORY_KEY) void navigate('/');
-    else void navigate(-1);
-  }
-
-  return (
-    <header className="flex items-center gap-2 border-b border-zinc-200 px-2 py-2 dark:border-zinc-800">
-      <Button variant="ghost" size="sm" aria-label="Back" onClick={goBack}>
-        <Icon icon={ArrowLeft} />
-      </Button>
-      <h1 className="text-xl font-bold">Post</h1>
-    </header>
-  );
+  return isApiStatus(error, 404, 400);
 }
 
 function ThreadError({ onRetry }: { onRetry: () => void }) {
@@ -138,7 +115,7 @@ export function ThreadPage() {
 
   return (
     <>
-      <ThreadHeader />
+      <PageHeader title="Post" />
       <Thread key={id} postId={id} />
     </>
   );

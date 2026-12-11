@@ -1,0 +1,128 @@
+import { useCallback } from 'react';
+import { Link, useParams } from 'react-router';
+import type { Profile } from '@odin/shared';
+import { useCurrentUser } from '@/features/auth';
+import { FollowButton, useFollow } from '@/features/follows';
+import { isApiStatus } from '@/shared/api';
+import { useResource } from '@/shared/hooks/useResource';
+import { Button, EmptyState, PageHeader, Spinner } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
+import { fetchProfile } from '../api';
+import { ProfileHeader } from '../components/ProfileHeader';
+import { ProfileTabs } from '../components/ProfileTabs';
+import { plural } from '../plural';
+
+/** Styled like a secondary small `Button`. */
+const LINK_BUTTON_CLASSES = classNames(
+  'inline-flex h-8 items-center rounded-full border px-3 text-sm font-semibold transition-colors',
+  'border-zinc-300 bg-white hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600',
+);
+
+/**
+ * Unknown, deactivated and blocking users all answer 404 (spec 5.5), and a malformed
+ * username 400; the page must not tell them apart.
+ */
+function isUnavailable(error: unknown): boolean {
+  return isApiStatus(error, 404, 400);
+}
+
+/**
+ * The header plus whatever the viewer may see below it (spec 5.1, 5.5): the tabs, or a notice
+ * for a blocked user or a private account they don't follow. Follow state is live, so
+ * unfollowing a private account hides its content at once.
+ */
+function ProfileView({ profile }: { profile: Profile }) {
+  const currentUser = useCurrentUser();
+  const follow = useFollow(profile);
+  const isSelf = profile.id === currentUser.id;
+  const { blocking } = profile.relationship;
+  const canViewContent =
+    isSelf || (!blocking && (!profile.isPrivate || follow.status === 'following'));
+
+  let action = null;
+  if (isSelf) {
+    action = (
+      <Link to="/settings" className={LINK_BUTTON_CLASSES}>
+        Edit profile
+      </Link>
+    );
+  } else if (!blocking) {
+    action = (
+      <FollowButton
+        status={follow.status}
+        isPrivate={profile.isPrivate}
+        onToggle={() => void follow.toggle()}
+      />
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title={profile.displayName} subtitle={plural(profile.postCount, 'post')} />
+      <ProfileHeader
+        profile={profile}
+        followerCount={follow.followerCount}
+        canViewLists={canViewContent}
+        action={action}
+      />
+      {blocking ? (
+        <EmptyState title={`You blocked @${profile.username}`}>
+          Their posts are hidden while they&apos;re blocked.
+        </EmptyState>
+      ) : canViewContent ? (
+        <ProfileTabs username={profile.username} />
+      ) : (
+        <EmptyState title="These posts are protected">
+          Only approved followers can see @{profile.username}&apos;s posts.
+        </EmptyState>
+      )}
+    </>
+  );
+}
+
+function ProfileContent({ username }: { username: string }) {
+  const profile = useResource(
+    useCallback((signal: AbortSignal) => fetchProfile(username, signal), [username]),
+  );
+
+  if (profile.status === 'loading') {
+    return (
+      <>
+        <PageHeader title="Profile" />
+        <div className="flex justify-center py-6">
+          <Spinner label="Loading profile" />
+        </div>
+      </>
+    );
+  }
+  if (profile.data === null) {
+    return (
+      <>
+        <PageHeader title="Profile" />
+        {isUnavailable(profile.error) ? (
+          <EmptyState title="This account is unavailable">
+            It may not exist, or you may not have access to it.
+          </EmptyState>
+        ) : (
+          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+            <p className="text-zinc-600 dark:text-zinc-400">Couldn&apos;t load this profile.</p>
+            <Button variant="secondary" size="sm" onClick={profile.retry}>
+              Try again
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+  return <ProfileView profile={profile.data} />;
+}
+
+/**
+ * A user's profile at `/:username` (spec section 11). Keyed by the username, so moving to
+ * another profile loads it afresh.
+ */
+export function ProfilePage() {
+  const { username = '' } = useParams();
+  return <ProfileContent key={username} username={username} />;
+}

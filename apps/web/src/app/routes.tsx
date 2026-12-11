@@ -12,14 +12,14 @@ import {
 } from '@/features/auth';
 import { HomePage } from '@/features/feed';
 import { ThreadPage } from '@/features/posts';
+import { FollowListPage, ProfilePage } from '@/features/profile';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { PlaceholderPage } from './PlaceholderPage';
 
 /**
  * Route table (spec section 11). Each placeholder is replaced by its feature's page in the
- * step that builds it. B7 adds `/:username` (and its follow lists), which must stay below the
- * fixed paths.
+ * step that builds it.
  */
 export const routes: RouteObject[] = [
   {
@@ -53,6 +53,10 @@ export const routes: RouteObject[] = [
           { path: 'notifications', element: <PlaceholderPage title="Notifications" /> }, // B10
           { path: 'settings', element: <PlaceholderPage title="Settings" /> }, // B13–B16
           { path: 'post/:id', element: <ThreadPage /> },
+          // Below the fixed paths, which reserved usernames keep free (spec section 11).
+          { path: ':username', element: <ProfilePage /> },
+          { path: ':username/followers', element: <FollowListPage kind="followers" /> },
+          { path: ':username/following', element: <FollowListPage kind="following" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

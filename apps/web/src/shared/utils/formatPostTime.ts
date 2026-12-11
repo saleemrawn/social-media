@@ -11,6 +11,7 @@ const MONTH_DAY_YEAR = new Intl.DateTimeFormat(LOCALE, {
   year: 'numeric',
 });
 const FULL = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+const MONTH_YEAR = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' });
 
 function parse(iso: string): Date | null {
   const date = new Date(iso);
@@ -37,4 +38,10 @@ export function formatPostTime(iso: string, now: Date = new Date()): string {
 export function formatFullTime(iso: string): string {
   const date = parse(iso);
   return date === null ? '' : FULL.format(date);
+}
+
+/** When an account was created, for its profile: "Joined March 2025". */
+export function formatJoinDate(iso: string): string {
+  const date = parse(iso);
+  return date === null ? '' : `Joined ${MONTH_YEAR.format(date)}`;
 }

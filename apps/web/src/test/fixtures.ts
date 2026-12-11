@@ -2,7 +2,10 @@ import type {
   AuthResponse,
   CurrentUser,
   PostDTO,
+  Profile,
+  Relationship,
   UnavailablePost,
+  UserReply,
   UserSummary,
 } from '@odin/shared';
 
@@ -60,4 +63,36 @@ export function aTombstone(overrides: Partial<PostDTO> = {}): PostDTO {
 /** A post the viewer can't see, as a thread shows it (spec 5.1). */
 export function anUnavailablePost(overrides: Partial<UnavailablePost> = {}): UnavailablePost {
   return { id: 'unavailable-1', parentId: null, unavailable: true, ...overrides };
+}
+
+/** Bob's profile as Alice sees it: public, and neither follows the other. */
+export function aProfile(
+  overrides: Partial<Omit<Profile, 'relationship'>> & { relationship?: Partial<Relationship> } = {},
+): Profile {
+  const { relationship, ...rest } = overrides;
+  return {
+    ...aUserSummary(),
+    bio: 'Builds things.',
+    createdAt: '2025-03-15T12:00:00.000Z',
+    followerCount: 10,
+    followingCount: 5,
+    postCount: 3,
+    ...rest,
+    relationship: {
+      following: false,
+      followedBy: false,
+      requested: false,
+      blocking: false,
+      ...relationship,
+    },
+  };
+}
+
+/** One of a user's replies with the post it answers. Give each reply in a list its own post id. */
+export function aUserReply(overrides: Partial<UserReply> = {}): UserReply {
+  return {
+    post: aPost({ id: 'reply-1', parentId: 'parent-1', content: 'A reply' }),
+    parent: aPost({ id: 'parent-1', content: 'The parent post' }),
+    ...overrides,
+  };
 }

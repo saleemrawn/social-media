@@ -21,6 +21,7 @@ function aList(overrides: Partial<PaginatedList<Item>> = {}): PaginatedList<Item
   return {
     items: [],
     status: 'ready',
+    error: null,
     isLoadingMore: false,
     hasLoadMoreFailed: false,
     hasMore: false,

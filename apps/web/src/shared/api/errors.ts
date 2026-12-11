@@ -41,6 +41,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether `error` is an API response with one of `statuses`, e.g. a 404 to tell apart. */
+export function isApiStatus(error: unknown, ...statuses: number[]): boolean {
+  return error instanceof ApiError && statuses.includes(error.status);
+}
+
 /** The request never got a response (offline, DNS, the server is down). */
 export class NetworkError extends Error {
   override readonly name = 'NetworkError';

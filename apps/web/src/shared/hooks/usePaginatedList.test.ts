@@ -116,6 +116,19 @@ describe('usePaginatedList', () => {
     expect(result.current.items).toEqual([item('a')]);
   });
 
+  test("keeps the first page's error, and clears it on retry", async () => {
+    const { fetchPage, calls } = manualFetcher();
+    const { result } = renderHook(() => usePaginatedList(fetchPage));
+    const failure = new Error('forbidden');
+
+    expect(result.current.error).toBeNull();
+    await settle(() => calls[0]!.reject(failure));
+    expect(result.current.error).toBe(failure);
+
+    act(() => result.current.retry());
+    expect(result.current.error).toBeNull();
+  });
+
   test('keeps the items when a later page fails, and retries that page', async () => {
     const { fetchPage, calls } = manualFetcher();
     const { result } = renderHook(() => usePaginatedList(fetchPage));
