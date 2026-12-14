@@ -188,7 +188,7 @@ Counts (likes, replies, followers, following) are computed with Prisma `_count`.
 - **Users:**
   - usernames come from `faker.internet.username()`, normalised to the username rules (lowercase, `[a-z0-9_]`, 3–15 chars, not reserved) and de-duplicated;
   - emails come from `faker.internet.email()` (lowercased and unique), display names from `faker.person.fullName()`, and bios from `faker.person.bio()` (truncated to 160 chars);
-  - every seeded user is verified (5.10) and shares one documented dev password, `password123`, which is hashed once and reused. It predates the composition rule (section 12), which only applies when a password is set, so it still signs in;
+  - every seeded user is verified (5.10) and shares one password, hashed once and reused: `SEED_PASSWORD` (section 13), else the documented dev password `Odin-dev-2026!`. The seed refuses a password that fails the rules of section 12. The E2E setup always passes its own;
   - about 10% of users are private, a few are deactivated, and nobody has an avatar (the initials fallback is used).
 - **Posts:**
   - content comes from `faker.lorem` sentences, trimmed to 280 code points;
@@ -779,6 +779,7 @@ The brand guide (Figma Make "Odin App Branding") is the source for colour, type,
 - `RESET_TOKEN_TTL=30m`
 - `VERIFY_TOKEN_TTL=24h`
 - `TRUST_PROXY=0` (the number of proxy hops to trust for the client IP; 0 trusts none)
+- `SEED_PASSWORD` (optional, the password of every seeded account; see section 4)
 - Rate limit overrides (section 10), as `<requests>/<window>`:
   - `RATE_LIMIT_LOGIN=5/15m`, `RATE_LIMIT_REACTIVATE=5/15m`, `RATE_LIMIT_REGISTER=5/1h`;
   - `RATE_LIMIT_FORGOT_PASSWORD_EMAIL=3/1h`, `RATE_LIMIT_FORGOT_PASSWORD_IP=10/1h`, `RATE_LIMIT_RESET_PASSWORD=10/15m`;
