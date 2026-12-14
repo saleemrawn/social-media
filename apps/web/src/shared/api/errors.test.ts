@@ -39,7 +39,7 @@ describe('ApiError.fromResponse', () => {
     const error = await ApiError.fromResponse(response);
 
     expect(error).toMatchObject({ status: response.status, code: 'INTERNAL_ERROR' });
-    expect(error.message).toMatch(/went wrong/i);
+    expect(error.message).toBe("That didn't work. Try again.");
   });
 });
 

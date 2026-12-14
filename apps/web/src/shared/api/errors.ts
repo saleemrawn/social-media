@@ -1,7 +1,7 @@
 import { isErrorCode } from '@odin/shared';
 import type { ErrorCode } from '@odin/shared';
 
-const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
+const GENERIC_MESSAGE = "That didn't work. Try again.";
 
 /** A non-2xx API response, parsed from the `{ error: { code, message, details? } }` envelope. */
 export class ApiError extends Error {
