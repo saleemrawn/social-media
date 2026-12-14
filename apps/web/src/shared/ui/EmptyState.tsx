@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SECTION_TITLE } from './styles';
 
 export interface EmptyStateProps {
   title: string;
@@ -10,10 +11,8 @@ export interface EmptyStateProps {
 export function EmptyState({ title, children }: EmptyStateProps) {
   return (
     <div className="px-4 py-12 text-center">
-      <h2 className="text-lg font-bold">{title}</h2>
-      {children !== undefined && (
-        <p className="mt-1 text-zinc-600 dark:text-zinc-400">{children}</p>
-      )}
+      <h2 className={SECTION_TITLE}>{title}</h2>
+      {children !== undefined && <p className="mt-1 text-ink-muted">{children}</p>}
     </div>
   );
 }

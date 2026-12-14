@@ -20,8 +20,8 @@ export function UserListItem({ user }: UserListItemProps) {
     <Link
       to={`/${user.username}`}
       className={classNames(
-        'flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900',
-        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600',
+        'flex items-center gap-3 px-4 py-3 transition-colors hover:bg-ink/5',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
       )}
     >
       <Avatar src={user.avatarUrl} name={user.displayName} />
@@ -32,7 +32,7 @@ export function UserListItem({ user }: UserListItemProps) {
             <Icon icon={Lock} size={BADGE_ICON_SIZE} label="Private account" className="shrink-0" />
           )}
         </span>
-        <span className="block truncate text-zinc-600 dark:text-zinc-400">@{user.username}</span>
+        <span className="block truncate text-ink-muted">@{user.username}</span>
       </span>
     </Link>
   );

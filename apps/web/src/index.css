@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/schibsted-grotesk';
 
 /*
  * `dark:` follows the `dark` class on <html> (spec section 11), set before first paint by the
@@ -6,14 +7,136 @@
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The Odin palette (spec section 11, Brand). Components use the semantic tokens below. */
+@theme {
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-feather: #3b30e6;
+  --color-feather-deep: #3127d0;
+  --color-raven: #16132a;
+  --color-dusk: #221e3d;
+  --color-ash: #eceaf2;
+  --color-snow: #faf9fc;
+  --color-sheen: #9b93ff;
+  --color-mead: #f5b83d;
+}
+
+/*
+ * Semantic tokens: each one is a variable that `.dark` swaps, so a component names a role once
+ * (`bg-surface`, `text-ink-muted`) instead of a light and a `dark:` colour.
+ */
+@theme inline {
+  --color-canvas: var(--odin-canvas);
+  --color-surface: var(--odin-surface);
+  --color-ink: var(--odin-ink);
+  --color-ink-muted: var(--odin-ink-muted);
+  --color-line: var(--odin-line);
+  --color-line-strong: var(--odin-line-strong);
+  --color-accent: var(--odin-accent);
+  --color-mark: var(--odin-mark);
+  --color-primary: var(--color-feather);
+  --color-primary-hover: var(--color-feather-deep);
+  --color-on-primary: var(--color-snow);
+  --color-highlight: var(--color-mead);
+  --color-on-highlight: var(--color-raven);
+  --color-danger: var(--odin-danger);
+  --color-danger-fill: var(--odin-danger-fill);
+  --color-danger-fill-hover: var(--odin-danger-fill-hover);
+  --color-warning: var(--odin-warning);
+  --color-success: var(--odin-success);
+}
+
+:root {
+  --odin-canvas: var(--color-ash);
+  --odin-surface: var(--color-snow);
+  --odin-ink: var(--color-raven);
+  --odin-ink-muted: color-mix(in oklab, var(--color-raven) 70%, transparent);
+  --odin-line: color-mix(in oklab, var(--color-raven) 10%, transparent);
+  --odin-line-strong: color-mix(in oklab, var(--color-raven) 25%, transparent);
+  --odin-accent: var(--color-feather);
+  --odin-mark: var(--color-feather);
+  --odin-danger: var(--color-red-700);
+  --odin-danger-fill: var(--color-red-600);
+  --odin-danger-fill-hover: var(--color-red-700);
+  --odin-warning: var(--color-amber-700);
+  --odin-success: var(--color-emerald-700);
+}
+
+.dark {
+  --odin-canvas: var(--color-raven);
+  --odin-surface: var(--color-dusk);
+  --odin-ink: var(--color-snow);
+  --odin-ink-muted: color-mix(in oklab, var(--color-snow) 68%, transparent);
+  --odin-line: color-mix(in oklab, var(--color-snow) 10%, transparent);
+  --odin-line-strong: color-mix(in oklab, var(--color-snow) 25%, transparent);
+  /* Feather on Raven is too dark to read: links and focus rings take Sheen instead. */
+  --odin-accent: var(--color-sheen);
+  /* The mark is Snow on Raven (the guide's snow colourway). */
+  --odin-mark: var(--color-snow);
+  --odin-danger: var(--color-red-400);
+  --odin-danger-fill: var(--color-red-600);
+  --odin-danger-fill-hover: var(--color-red-500);
+  --odin-warning: var(--color-amber-400);
+  --odin-success: var(--color-emerald-400);
+}
+
 @layer base {
   body {
-    @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  ::selection {
+    background: var(--color-sheen);
+    color: var(--color-raven);
   }
 
   /* Tailwind 4's preflight no longer gives buttons a pointer cursor. */
   button:not(:disabled),
   [role='button']:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* The mark's one orchestrated moment: two ravens circle in, then the eye opens. */
+@media (prefers-reduced-motion: no-preference) {
+  .odin-wing-a,
+  .odin-wing-b,
+  .odin-eye {
+    transform-box: view-box;
+    transform-origin: 50px 50px;
+  }
+
+  .odin-wing-a {
+    animation: odin-wing 1.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .odin-wing-b {
+    animation: odin-wing 1.8s 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .odin-eye {
+    animation: odin-eye 0.7s 1.15s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+
+@keyframes odin-wing {
+  from {
+    transform: rotate(-220deg) scale(0.55);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes odin-eye {
+  from {
+    transform: scale(0);
+  }
+
+  to {
+    transform: scale(1);
   }
 }

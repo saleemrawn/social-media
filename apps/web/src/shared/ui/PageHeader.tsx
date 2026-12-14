@@ -1,7 +1,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
+import { classNames } from '@/shared/utils/classNames';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { PAGE_TITLE } from './styles';
 
 /** The first entry of a history stack has this key, so there is no in-app page to go back to. */
 const FIRST_HISTORY_KEY = 'default';
@@ -27,15 +29,13 @@ export function PageHeader({ title, subtitle }: PageHeaderProps) {
   }
 
   return (
-    <header className="flex items-center gap-2 border-b border-zinc-200 px-2 py-2 dark:border-zinc-800">
+    <header className="flex items-center gap-2 px-2 py-3">
       <Button variant="ghost" size="sm" aria-label="Back" onClick={goBack}>
         <Icon icon={ArrowLeft} />
       </Button>
       <div className="min-w-0">
-        <h1 className="truncate text-xl font-bold">{title}</h1>
-        {subtitle !== undefined && (
-          <p className="truncate text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
-        )}
+        <h1 className={classNames('truncate', PAGE_TITLE)}>{title}</h1>
+        {subtitle !== undefined && <p className="truncate text-sm text-ink-muted">{subtitle}</p>}
       </div>
     </header>
   );

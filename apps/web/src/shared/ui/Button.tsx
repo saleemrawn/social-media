@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 import type { ComponentPropsWithRef } from 'react';
 import { classNames } from '@/shared/utils/classNames';
 import { Icon } from './Icon';
+import { FOCUS_RING } from './styles';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 /** `icon` is a small square for an icon-only button; give it an `aria-label`. */
@@ -9,21 +10,17 @@ export type ButtonSize = 'sm' | 'md' | 'icon';
 
 const SPINNER_SIZE = 16;
 
-const BASE_CLASSES =
-  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ' +
-  'disabled:cursor-not-allowed disabled:opacity-50';
+const BASE_CLASSES = classNames(
+  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors',
+  'disabled:cursor-not-allowed disabled:opacity-50',
+  FOCUS_RING,
+);
 
 const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
-  primary:
-    'bg-sky-600 text-white enabled:hover:bg-sky-700 dark:bg-sky-500 dark:text-zinc-950 dark:enabled:hover:bg-sky-400',
-  secondary:
-    'border border-zinc-300 bg-white text-zinc-900 enabled:hover:bg-zinc-100 ' +
-    'dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:enabled:hover:bg-zinc-800',
-  ghost:
-    'text-zinc-700 enabled:hover:bg-zinc-100 dark:text-zinc-300 dark:enabled:hover:bg-zinc-800',
-  danger:
-    'bg-red-600 text-white enabled:hover:bg-red-700 dark:bg-red-500 dark:enabled:hover:bg-red-400',
+  primary: 'bg-primary text-on-primary enabled:hover:bg-primary-hover',
+  secondary: 'border border-line-strong bg-surface text-ink enabled:hover:bg-canvas',
+  ghost: 'text-ink enabled:hover:bg-ink/5',
+  danger: 'bg-danger-fill text-white enabled:hover:bg-danger-fill-hover',
 };
 
 const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {

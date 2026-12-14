@@ -11,10 +11,10 @@ export interface SwitchProps {
 }
 
 const TRACK_CLASSES =
-  'relative inline-flex h-6 w-11 shrink-0 rounded-full bg-zinc-300 transition-colors ' +
-  'peer-checked:bg-sky-600 peer-disabled:opacity-50 dark:bg-zinc-700 dark:peer-checked:bg-sky-500 ' +
-  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-sky-600 ' +
-  'after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white ' +
+  'relative inline-flex h-6 w-11 shrink-0 rounded-full bg-ink/30 transition-colors ' +
+  'peer-checked:bg-primary peer-disabled:opacity-50 ' +
+  'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ' +
+  'after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-snow ' +
   'after:shadow after:transition-transform peer-checked:after:translate-x-5';
 
 /**
@@ -29,11 +29,11 @@ export function Switch({ label, description, isChecked, onChange, disabled }: Sw
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex flex-col gap-1">
-        <label htmlFor={id} className="font-medium text-zinc-900 dark:text-zinc-100">
+        <label htmlFor={id} className="font-medium text-ink">
           {label}
         </label>
         {description && (
-          <p id={descriptionId} className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p id={descriptionId} className="text-sm text-ink-muted">
             {description}
           </p>
         )}

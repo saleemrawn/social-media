@@ -48,11 +48,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, children
 
   return (
     <div>
-      <div
-        role="tablist"
-        aria-label={label}
-        className="flex border-b border-zinc-200 dark:border-zinc-800"
-      >
+      <div role="tablist" aria-label={label} className="flex border-b border-line">
         {items.map((item, index) => {
           const isSelected = item.value === value;
           return (
@@ -68,10 +64,10 @@ export function Tabs<T extends string>({ items, value, onChange, label, children
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={classNames(
                 'flex-1 border-b-2 px-4 py-3 text-sm font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600',
+                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
                 isSelected
-                  ? 'border-sky-600 text-zinc-900 dark:border-sky-400 dark:text-zinc-100'
-                  : 'border-transparent text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900',
+                  ? 'border-accent text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink',
               )}
             >
               {item.label}
@@ -79,7 +75,13 @@ export function Tabs<T extends string>({ items, value, onChange, label, children
           );
         })}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)} tabIndex={0}>
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={tabId(value)}
+        tabIndex={0}
+        className="pt-2.5"
+      >
         {children}
       </div>
     </div>

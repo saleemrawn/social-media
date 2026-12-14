@@ -5,7 +5,7 @@ import { ApiError, NetworkError } from '@/shared/api/errors';
 export const SUCCESS_TOAST_MS = 3000;
 export const ERROR_TOAST_MS = 5000;
 
-const FALLBACK_MESSAGE = 'Something went wrong. Please try again.';
+const FALLBACK_MESSAGE = "That didn't work. Try again.";
 
 /** The friendly toast text for a failed request (spec section 11, Toasts). */
 function messageFor(error: unknown): string {

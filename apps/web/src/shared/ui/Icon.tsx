@@ -1,8 +1,8 @@
 import type { LucideIcon, LucideProps } from 'lucide-react';
 
-/** Spec section 11: 20px icons at stroke width 1.5, not Lucide's default of 2. */
+/** Spec section 11: 20px icons at stroke width 1.8 (the brand's interface icons), not Lucide's default of 2. */
 export const ICON_SIZE = 20;
-export const ICON_STROKE_WIDTH = 1.5;
+export const ICON_STROKE_WIDTH = 1.8;
 
 export interface IconProps extends Omit<LucideProps, 'ref' | 'aria-label' | 'aria-hidden'> {
   icon: LucideIcon;

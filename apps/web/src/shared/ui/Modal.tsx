@@ -1,7 +1,9 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import type { MouseEvent, ReactNode, SyntheticEvent } from 'react';
+import { classNames } from '@/shared/utils/classNames';
 import { Icon } from './Icon';
+import { FOCUS_RING } from './styles';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -45,24 +47,21 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
       onCancel={handleCancel}
       onClick={handleClick}
       className={
-        'm-auto w-full max-w-md rounded-2xl bg-white p-0 text-zinc-900 shadow-xl ' +
-        'backdrop:bg-black/50 dark:bg-zinc-900 dark:text-zinc-100'
+        'm-auto w-full max-w-md rounded-3xl bg-surface p-0 text-ink shadow-xl ' +
+        'backdrop:bg-raven/60'
       }
     >
       {isOpen && (
         <div className="p-6">
           <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 id={titleId} className="text-lg font-bold">
+            <h2 id={titleId} className="text-lg font-bold tracking-[-0.02em]">
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className={
-                'rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 ' +
-                'focus-visible:outline-sky-600 dark:text-zinc-400 dark:hover:bg-zinc-800'
-              }
+              className={classNames('rounded-full p-1.5 text-ink-muted hover:bg-ink/5', FOCUS_RING)}
             >
               <Icon icon={X} />
             </button>

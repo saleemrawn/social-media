@@ -27,7 +27,7 @@ export function Avatar({ src, name, size = 'md', className }: AvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const classes = classNames(
     'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full',
-    'bg-zinc-200 font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+    'bg-sheen/35 font-semibold text-ink',
     SIZE_CLASSES[size],
     className,
   );

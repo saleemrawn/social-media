@@ -1,9 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { PaginatedList } from '@/shared/hooks/usePaginatedList';
+import { classNames } from '@/shared/utils/classNames';
 import { focusOnMount } from '@/shared/utils/focusOnMount';
 import { Button } from './Button';
 import { Spinner } from './Spinner';
+import { CARD } from './styles';
+
+/**
+ * `cards`: each item on its own card, for posts and notifications. `grouped`: the whole list on
+ * one card with dividers, for rows of people.
+ */
+export type PagedListLayout = 'cards' | 'grouped';
 
 export interface PagedListMessages {
   /** Announced while the first page loads. */
@@ -25,10 +33,23 @@ export interface PagedListProps<T extends { id: string }> {
   /** Shown once the first page has loaded with nothing in it. */
   empty: ReactNode;
   messages: PagedListMessages;
+  layout?: PagedListLayout;
 }
 
-const ITEM_FOCUS_CLASSES =
-  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600';
+const LIST_CLASSES: Readonly<Record<PagedListLayout, string>> = {
+  cards: 'flex flex-col gap-2.5',
+  grouped: classNames(CARD, 'divide-y divide-line overflow-hidden'),
+};
+
+const ITEM_CLASSES: Readonly<Record<PagedListLayout, string>> = {
+  cards: CARD,
+  grouped: '',
+};
+
+const ITEM_FOCUS_CLASSES: Readonly<Record<PagedListLayout, string>> = {
+  cards: 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+  grouped: 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+};
 
 interface LoadErrorProps {
   message: string;
@@ -40,7 +61,7 @@ interface LoadErrorProps {
 function LoadError({ message, onRetry, isFocused = false }: LoadErrorProps) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-      <p className="text-zinc-600 dark:text-zinc-400">{message}</p>
+      <p className="text-ink-muted">{message}</p>
       <Button
         ref={isFocused ? focusOnMount : undefined}
         variant="secondary"
@@ -73,6 +94,7 @@ export function PagedList<T extends { id: string }>({
   renderItem,
   empty,
   messages,
+  layout = 'cards',
 }: PagedListProps<T>) {
   // The last item shown when View more was clicked; the one after it opens the new batch. An
   // id rather than an index, so a post prepended meanwhile doesn't move the target.
@@ -96,14 +118,21 @@ export function PagedList<T extends { id: string }>({
     <section aria-label={label} aria-busy={list.status === 'loading' || list.isLoadingMore}>
       {/* An item added before the first page arrives sits above the states below. */}
       {list.items.length > 0 && (
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <ul className={LIST_CLASSES[layout]}>
           {list.items.map((item) =>
             item.id === firstNewId ? (
-              <li key={item.id} ref={focusFirstNew} tabIndex={-1} className={ITEM_FOCUS_CLASSES}>
+              <li
+                key={item.id}
+                ref={focusFirstNew}
+                tabIndex={-1}
+                className={classNames(ITEM_CLASSES[layout], ITEM_FOCUS_CLASSES[layout])}
+              >
                 {renderItem(item)}
               </li>
             ) : (
-              <li key={item.id}>{renderItem(item)}</li>
+              <li key={item.id} className={ITEM_CLASSES[layout] || undefined}>
+                {renderItem(item)}
+              </li>
             ),
           )}
         </ul>

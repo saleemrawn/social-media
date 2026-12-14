@@ -12,6 +12,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@odin/shared": "*",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",

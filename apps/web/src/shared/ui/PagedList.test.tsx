@@ -64,6 +64,33 @@ describe('PagedList', () => {
     expect(region).toHaveAttribute('aria-busy', 'false');
   });
 
+  test('sets each item on its own card by default', () => {
+    const { region } = renderList(aList({ items: [ALPHA, BETA] }));
+
+    expect(within(region).getByRole('list')).not.toHaveClass('bg-surface');
+    for (const item of within(region).getAllByRole('listitem')) {
+      expect(item).toHaveClass('bg-surface');
+    }
+  });
+
+  test('sets the whole list on one card with the grouped layout', () => {
+    render(
+      <PagedList
+        list={aList({ items: [ALPHA, BETA] })}
+        label="Things"
+        layout="grouped"
+        renderItem={(item) => <p>{item.text}</p>}
+        empty={<p>Nothing here</p>}
+        messages={MESSAGES}
+      />,
+    );
+
+    expect(screen.getByRole('list')).toHaveClass('bg-surface');
+    for (const item of screen.getAllByRole('listitem')) {
+      expect(item).not.toHaveClass('bg-surface');
+    }
+  });
+
   test('shows the empty state once a page with no items has loaded', () => {
     const { region } = renderList(aList());
 

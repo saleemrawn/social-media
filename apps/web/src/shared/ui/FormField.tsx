@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { classNames } from '@/shared/utils/classNames';
+import { FOCUS_RING } from './styles';
 
 /** What a field's control needs to be labelled and described. */
 export interface FieldControlProps {
@@ -23,10 +24,10 @@ export interface FormFieldProps {
 }
 
 /** Shared by the controls' classes: the box, its colours and the focus ring. */
-export const CONTROL_CLASSES =
-  'w-full rounded-lg border bg-white px-3 text-base text-zinc-900 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ' +
-  'dark:bg-zinc-900 dark:text-zinc-100';
+const CONTROL_CLASSES = classNames(
+  'w-full rounded-xl border bg-canvas px-3 text-base text-ink placeholder:text-ink-muted',
+  FOCUS_RING,
+);
 
 /**
  * A label, a control and its error (or hint), tied together with `htmlFor` and
@@ -39,25 +40,19 @@ export function FormField({ label, error, hint, className, children }: FormField
 
   return (
     <div className={classNames('flex flex-col gap-1', className)}>
-      <label htmlFor={id} className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
       {children({
         id,
         'aria-invalid': error ? true : undefined,
         'aria-describedby': description ? descriptionId : undefined,
-        className: classNames(
-          CONTROL_CLASSES,
-          error ? 'border-red-600 dark:border-red-500' : 'border-zinc-300 dark:border-zinc-700',
-        ),
+        className: classNames(CONTROL_CLASSES, error ? 'border-danger' : 'border-line-strong'),
       })}
       {description && (
         <p
           id={descriptionId}
-          className={classNames(
-            'text-sm',
-            error ? 'text-red-700 dark:text-red-400' : 'text-zinc-600 dark:text-zinc-400',
-          )}
+          className={classNames('text-sm', error ? 'text-danger' : 'text-ink-muted')}
         >
           {description}
         </p>

@@ -56,7 +56,7 @@ describe('notify.fromApiError', () => {
       new ApiError(404, 'NOT_FOUND', 'Post not found'),
       'Post not found',
     ],
-    ['anything else', new Error('boom'), 'Something went wrong. Please try again.'],
+    ['anything else', new Error('boom'), "That didn't work. Try again."],
   ])('shows an error toast for %s', (_label, error, message) => {
     notify.fromApiError(error);
 
