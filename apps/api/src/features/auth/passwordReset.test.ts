@@ -26,7 +26,7 @@ import { hashOpaqueToken } from './opaqueToken.js';
 import { issueRefreshToken } from './refreshTokens.js';
 
 const app = createApp();
-const NEW_PASSWORD = 'a brand new passphrase';
+const NEW_PASSWORD = 'A brand new passphrase 1';
 const GENERIC_MESSAGE = "If an account matches, we've emailed a reset link.";
 const RESET_SUBJECT = 'Reset your Odin password';
 const CHANGED_SUBJECT = 'Your Odin password was changed';
@@ -218,7 +218,7 @@ describe('POST /api/auth/reset-password', () => {
     const token = await requestResetToken(user);
     await resetPassword({ token, newPassword: NEW_PASSWORD });
 
-    const again = await resetPassword({ token, newPassword: 'yet another passphrase' });
+    const again = await resetPassword({ token, newPassword: 'Yet another passphrase 1' });
 
     expect(again.status).toBe(400);
     expect(errorOf(again).code).toBe('INVALID_RESET_TOKEN');
@@ -352,7 +352,7 @@ describe('POST /api/auth/reset-password', () => {
 
     const results = await Promise.all([
       resetPassword({ token, newPassword: NEW_PASSWORD }),
-      resetPassword({ token, newPassword: 'yet another passphrase' }),
+      resetPassword({ token, newPassword: 'Yet another passphrase 1' }),
     ]);
 
     expect(results.map((res) => res.status).sort()).toEqual([204, 400]);
@@ -375,6 +375,7 @@ describe('POST /api/auth/reset-password', () => {
   test.each([
     ['newPassword is missing', {}],
     ['newPassword is too short', { newPassword: 'short' }],
+    ['newPassword lacks a character class', { newPassword: 'no-uppercase-1' }],
     ['newPassword is over the byte limit', { newPassword: 'a'.repeat(PASSWORD_MAX_BYTES + 1) }],
   ])('responds 400 VALIDATION_ERROR when %s, and the token stays usable', async (_case, body) => {
     const user = await createUser();

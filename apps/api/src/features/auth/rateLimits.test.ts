@@ -41,7 +41,7 @@ describe('POST /api/auth/reactivate', () => {
   const body = (email: string) => ({
     email,
     currentPassword: WRONG_PASSWORD,
-    newPassword: 'a-brand-new-password-1',
+    newPassword: 'A-brand-new-password-1',
   });
 
   test('limits attempts per IP and email', async () => {

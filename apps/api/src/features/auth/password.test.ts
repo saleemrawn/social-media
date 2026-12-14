@@ -23,7 +23,7 @@ import { isUserConnected } from '../../core/realtime/index.js';
 
 const app = createApp();
 const COOKIE_NAME = 'refresh_token';
-const NEW_PASSWORD = 'a brand new passphrase';
+const NEW_PASSWORD = 'A brand new passphrase 1';
 
 function authBody(res: Response): AuthResponse {
   return res.body as AuthResponse;
@@ -235,6 +235,11 @@ describe('PATCH /api/me/password', () => {
     [
       'newPassword is too short',
       { currentPassword: TEST_PASSWORD, newPassword: 'short' },
+      'newPassword',
+    ],
+    [
+      'newPassword lacks a character class',
+      { currentPassword: TEST_PASSWORD, newPassword: 'no-uppercase-1' },
       'newPassword',
     ],
     [

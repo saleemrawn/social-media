@@ -58,7 +58,7 @@ function registration(overrides: Record<string, unknown> = {}) {
   return {
     username: 'new_user',
     email: 'new.user@example.com',
-    password: 'correct horse battery',
+    password: 'Correct horse battery 1',
     displayName: 'New User',
     ...overrides,
   };
@@ -115,7 +115,7 @@ describe('POST /api/auth/register', () => {
     expect(user.email).toBe('new.user@example.com');
     expect(user.emailVerifiedAt).toBeNull();
     expect(bcrypt.getRounds(user.passwordHash)).toBe(12);
-    expect(await bcrypt.compare('correct horse battery', user.passwordHash)).toBe(true);
+    expect(await bcrypt.compare('Correct horse battery 1', user.passwordHash)).toBe(true);
 
     const token = refreshTokenFrom(res) ?? '';
     const stored = await prisma.refreshToken.findFirstOrThrow({ where: { userId: user.id } });
@@ -138,6 +138,7 @@ describe('POST /api/auth/register', () => {
     ['username', { username: 'settings' }],
     ['email', { email: 'not-an-email' }],
     ['password', { password: 'short' }],
+    ['password', { password: 'no-uppercase-1' }],
     ['password', { password: 'é'.repeat(37) }],
     ['displayName', { displayName: '   ' }],
     ['displayName', { displayName: 'x'.repeat(51) }],

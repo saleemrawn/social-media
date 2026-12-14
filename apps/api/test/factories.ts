@@ -6,7 +6,7 @@ import { prisma } from '../src/core/db.js';
 import type { Post, Prisma, User } from '../src/generated/prisma/client.js';
 
 /** Every factory user can log in with this password. */
-export const TEST_PASSWORD = 'password123';
+export const TEST_PASSWORD = 'Password123!';
 /** Low cost keeps factories fast; production hashing (cost 12) is exercised by the auth feature. */
 const TEST_BCRYPT_ROUNDS = 4;
 

@@ -31,7 +31,7 @@ function register(overrides: Record<string, unknown> = {}) {
     .send({
       username: 'new_user',
       email: 'new.user@example.com',
-      password: 'correct horse battery',
+      password: 'Correct horse battery 1',
       displayName: 'New User',
       ...overrides,
     });

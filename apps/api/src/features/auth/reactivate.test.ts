@@ -18,7 +18,7 @@ import { issueRefreshToken } from './refreshTokens.js';
 
 const app = createApp();
 const COOKIE_NAME = 'refresh_token';
-const NEW_PASSWORD = 'a brand new passphrase';
+const NEW_PASSWORD = 'A brand new passphrase 1';
 const INVALID_CREDENTIALS = {
   code: 'UNAUTHORIZED',
   message: 'Invalid username, email or password',
@@ -179,7 +179,7 @@ describe('POST /api/auth/reactivate', () => {
 
     const responses = await Promise.all([
       reactivate(validBody(user)),
-      reactivate({ ...validBody(user), newPassword: 'another new passphrase' }),
+      reactivate({ ...validBody(user), newPassword: 'Another new passphrase 1' }),
     ]);
 
     expect(responses.map((res) => res.status).sort()).toEqual([200, 401]);
@@ -207,6 +207,7 @@ describe('POST /api/auth/reactivate', () => {
     ['currentPassword is empty', { currentPassword: '' }, 'currentPassword'],
     ['newPassword is missing', { newPassword: undefined }, 'newPassword'],
     ['newPassword is too short', { newPassword: 'short' }, 'newPassword'],
+    ['newPassword lacks a character class', { newPassword: 'no-uppercase-1' }, 'newPassword'],
     [
       'newPassword is over the byte limit',
       { newPassword: 'a'.repeat(PASSWORD_MAX_BYTES + 1) },
