@@ -104,10 +104,13 @@ function Thread({ postId }: { postId: string }) {
       </div>
       {/* A deleted post takes no replies (spec 5.2). */}
       {!post.deleted && (
-        <Composer
-          replyTo={{ id: post.id, username: post.author.username }}
-          onPosted={handleReplied}
-        />
+        <>
+          <hr className="my-4 border-line" />
+          <Composer
+            replyTo={{ id: post.id, username: post.author.username }}
+            onPosted={handleReplied}
+          />
+        </>
       )}
       <PagedList<ThreadPost>
         list={replies}
