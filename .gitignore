@@ -13,4 +13,5 @@ apps/api/src/generated/
 .claude/settings.local.json
 
 e2e/test-results/
+e2e/uploads/
 e2e/playwright-report/

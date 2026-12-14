@@ -26,6 +26,12 @@ export const E2E_MAIL_URL = `http://${E2E_MAIL_HOST}:${E2E_MAIL_PORT}`;
  */
 export const SEED_PASSWORD = 'Odin-dev-2026!';
 
+/**
+ * Its own upload folder, so the E2E seed and the avatar specs never touch the dev avatars in
+ * apps/api/uploads. Absolute: the API resolves `UPLOAD_DIR` from its working directory.
+ */
+export const E2E_UPLOAD_DIR = fileURLToPath(new URL('./uploads', import.meta.url));
+
 const API_ENV_FILE = fileURLToPath(new URL('../apps/api/.env', import.meta.url));
 
 /**

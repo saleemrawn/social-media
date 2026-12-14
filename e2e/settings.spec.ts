@@ -63,19 +63,24 @@ test('edits the display name and bio, finds them on the profile, then restores t
   await expect(bio).toHaveValue(original.bio);
 });
 
-// The seed gives nobody an avatar, and the test removes the one it uploads.
-test('uploads an avatar, which shows in the account block, then removes it', async ({ page }) => {
+// carol starts with her seeded avatar and ends with none, which no later spec relies on; the
+// next run's seed gives it back.
+test('replaces the seeded avatar, which shows in the account block, then removes it', async ({
+  page,
+}) => {
   await logIn(page, 'carol');
   await openSettings(page);
   const avatars = page.locator('img[src^="/uploads/avatars/"]');
-  await expect(avatars).toHaveCount(0);
+  const seededAvatars = page.locator('img[src$="-seed.webp"]');
+  // The settings preview and the account block.
+  await expect(seededAvatars).toHaveCount(2);
 
   await page
     .getByLabel('Choose avatar image')
     .setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: TINY_PNG });
 
   await expect(page.getByText('Avatar updated')).toBeVisible();
-  // The settings preview and the account block.
+  await expect(seededAvatars).toHaveCount(0);
   await expect(avatars).toHaveCount(2);
   await expect(avatars.first()).toHaveJSProperty('naturalWidth', AVATAR_SIZE_PX);
 

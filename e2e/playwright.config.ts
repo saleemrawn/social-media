@@ -6,6 +6,7 @@ import {
   E2E_MAIL_PORT,
   E2E_MAIL_URL,
   E2E_SMTP_PORT,
+  E2E_UPLOAD_DIR,
   E2E_WEB_PORT,
   E2E_WEB_URL,
   e2eDatabaseUrl,
@@ -51,6 +52,7 @@ export default defineConfig({
         APP_URL: E2E_WEB_URL,
         SMTP_HOST: E2E_MAIL_HOST,
         SMTP_PORT: String(E2E_SMTP_PORT),
+        UPLOAD_DIR: E2E_UPLOAD_DIR,
         // Specs log the seeded users in many times per run, far past the real 5 / 15 min per
         // identifier, and load more pages from one IP than the real 60 refreshes / 15 min
         // (spec section 10). The API tests cover the real limits.
