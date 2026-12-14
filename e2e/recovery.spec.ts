@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { logInWith, logOut, registerAccount } from './accounts';
 import { latestLinkTo } from './mailpit';
 
-const NEW_PASSWORD = 'brand-new-password';
+const NEW_PASSWORD = 'Brand-new-password1';
 
 const homeHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home' });
 const loginHeading = (page: Page) =>

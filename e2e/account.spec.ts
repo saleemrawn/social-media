@@ -4,7 +4,7 @@ import { logInWith, logOut, registerAccount } from './accounts';
 import type { Account } from './accounts';
 import { latestLinkTo } from './mailpit';
 
-const NEW_PASSWORD = 'brand-new-password';
+const NEW_PASSWORD = 'Brand-new-password1';
 const VERIFY_SUBJECT = 'Verify your Odin email';
 const LOGIN_ERROR = 'Incorrect email/username or password';
 

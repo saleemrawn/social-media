@@ -14,7 +14,7 @@ test('flow 1: a new account verifies its email, then posts and sees the post in 
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Display name', { exact: true }).fill('E2E Person');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill('password123');
+  await page.getByLabel('Password', { exact: true }).fill('Password123!');
   await page.getByRole('button', { name: 'Create account' }).click();
 
   // Unverified: the banner shows and the composer is disabled (spec 5.10).

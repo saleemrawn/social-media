@@ -26,7 +26,7 @@ export async function registerAccount(request: APIRequestContext): Promise<Accou
     username,
     displayName: 'E2E Person',
     email: `${username}@example.com`,
-    password: 'password123',
+    password: 'Password123!',
   };
   const response = await request.post('/api/auth/register', { data: input });
   expect(response.status()).toBe(201);

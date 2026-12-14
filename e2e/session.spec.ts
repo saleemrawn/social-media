@@ -49,7 +49,7 @@ test('registers a new account and signs it in', async ({ page }) => {
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Display name', { exact: true }).fill('E2E Person');
   await page.getByLabel('Email', { exact: true }).fill(`${username}@example.com`);
-  await page.getByLabel('Password', { exact: true }).fill('password123');
+  await page.getByLabel('Password', { exact: true }).fill('Password123!');
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await expect(homeHeading(page)).toBeVisible();
