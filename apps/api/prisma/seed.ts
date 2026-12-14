@@ -1,8 +1,9 @@
 /**
  * Reproducible dev / E2E dataset (spec section 4). Re-runnable: it empties every table first.
- * Every seeded account is verified and uses the dev password below.
+ * Every seeded account is verified and uses one password: `SEED_PASSWORD`, else the default below.
  */
 import { faker } from '@faker-js/faker';
+import { validatePassword } from '@odin/shared';
 import bcrypt from 'bcrypt';
 import { config } from '../src/core/config.js';
 import { prisma } from '../src/core/db.js';
@@ -13,7 +14,7 @@ import { buildUsers } from './seed/users.js';
 import { truncateAllTables } from './truncate.js';
 
 const SEED = 20_261_208;
-const DEV_PASSWORD = 'password123';
+const DEFAULT_SEED_PASSWORD = 'Odin-dev-2026!';
 const BCRYPT_ROUNDS = 12;
 
 const FIXED_USERNAMES = ['alice', 'bob', 'carol'] as const;
@@ -35,6 +36,14 @@ const TOMBSTONE_COUNT = 5;
 const MAX_LIKES_PER_USER = 30;
 const READ_NOTIFICATION_RATIO = 0.6;
 
+/** The shared password, held to the same rules as a real one (spec section 12). */
+function seedPassword(): string {
+  const password = process.env.SEED_PASSWORD || DEFAULT_SEED_PASSWORD;
+  const error = validatePassword(password);
+  if (error) throw new Error(`SEED_PASSWORD is not a valid password: ${error}`);
+  return password;
+}
+
 /** Start of the current UTC day: dates stay recent yet identical for every run on the same day. */
 function startOfUtcDay(): Date {
   const now = new Date();
@@ -43,10 +52,11 @@ function startOfUtcDay(): Date {
 
 async function main(): Promise<void> {
   if (config.isProduction) throw new Error('Refusing to seed a production database');
+  const password = seedPassword();
   faker.seed(SEED);
   faker.setDefaultRefDate(startOfUtcDay());
 
-  const passwordHash = await bcrypt.hash(DEV_PASSWORD, BCRYPT_ROUNDS);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   const users = buildUsers(
     {
       fixedUsernames: FIXED_USERNAMES,
@@ -96,7 +106,7 @@ async function main(): Promise<void> {
       `${graph.follows.length} follows, ${graph.followRequests.length} follow requests, ` +
       `${graph.blocks.length} blocks, ${notifications.length} notifications.`,
   );
-  console.log(`Every account's password is "${DEV_PASSWORD}" (try ${FIXED_USERNAMES.join(', ')}).`);
+  console.log(`Every account's password is "${password}" (try ${FIXED_USERNAMES.join(', ')}).`);
 }
 
 main()

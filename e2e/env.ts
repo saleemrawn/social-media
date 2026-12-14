@@ -20,8 +20,11 @@ export const E2E_SMTP_PORT = 1126;
 export const E2E_MAIL_PORT = 8126;
 export const E2E_MAIL_URL = `http://${E2E_MAIL_HOST}:${E2E_MAIL_PORT}`;
 
-/** Seeded accounts (apps/api/prisma/seed.ts): verified, all with the dev password. */
-export const SEED_PASSWORD = 'password123';
+/**
+ * Seeded accounts (apps/api/prisma/seed.ts): verified, all with this password. Global setup
+ * passes it to the seed, so a `SEED_PASSWORD` in apps/api/.env never changes it.
+ */
+export const SEED_PASSWORD = 'Odin-dev-2026!';
 
 const API_ENV_FILE = fileURLToPath(new URL('../apps/api/.env', import.meta.url));
 
