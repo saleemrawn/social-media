@@ -78,7 +78,7 @@ test('flow 3: bob likes and replies to a post of alice, who sees both live', asy
 
   // alice opens her new post's thread, where its like count is live.
   await publish(alice, postText);
-  await feedPost(alice, postText).locator('a[href^="/post/"]').click();
+  await feedPost(alice, postText).locator('header a[href^="/post/"]').click();
   await expect(alice).toHaveURL(/\/post\/[\w-]+$/);
   const postId = new URL(alice.url()).pathname.split('/').at(-1) ?? '';
   await aliceSocket.subscribedTo(postId);

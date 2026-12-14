@@ -20,7 +20,7 @@ test('replies to a post from its thread and sees the reply in the replies', asyn
     .getByRole('region', { name: 'Feed' })
     .getByRole('article')
     .filter({ hasText: postText });
-  await post.locator('a[href^="/post/"]').click();
+  await post.getByRole('link', { name: '0 replies' }).click();
   await expect(page).toHaveURL(/\/post\/[\w-]+$/);
 
   const focused = page.locator('article[aria-current="page"]');

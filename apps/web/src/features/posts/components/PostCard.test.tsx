@@ -98,10 +98,13 @@ describe('PostCard', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
   });
 
-  test('shows the reply count and the like count on the like button', () => {
-    const card = renderCard(aPost({ replyCount: 3, likeCount: 1 }));
+  test('links the reply count to the thread and shows the like count on the like button', () => {
+    const card = renderCard(aPost({ id: 'p1', replyCount: 3, likeCount: 1 }));
 
-    expect(within(card).getByText('3 replies')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: '3 replies' })).toHaveAttribute(
+      'href',
+      '/post/p1',
+    );
     expect(
       within(card).getByRole('button', { name: 'Like, 1 like', pressed: false }),
     ).toBeInTheDocument();
@@ -110,7 +113,7 @@ describe('PostCard', () => {
   test('uses the singular and plural forms of each count', () => {
     const card = renderCard(aPost({ replyCount: 1, likeCount: 0 }));
 
-    expect(within(card).getByText('1 reply')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: '1 reply' })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Like, 0 likes' })).toBeInTheDocument();
   });
 
@@ -184,6 +187,13 @@ describe('PostCard', () => {
       expect(within(card).queryByRole('link', { name: '5m' })).not.toBeInTheDocument();
       const time = card.querySelector(`time[datetime="${createdAt}"]`);
       expect(time).toHaveTextContent(/\d{4}/);
+    });
+
+    test('shows the reply count without a link, since its replies are below it', () => {
+      const card = renderCard(aPost({ replyCount: 3 }), { isFocused: true });
+
+      expect(within(card).queryByRole('link', { name: /repl(y|ies)/ })).not.toBeInTheDocument();
+      expect(within(card).getByText('3 replies')).toBeInTheDocument();
     });
 
     test('is not marked as current when it is not focused', () => {

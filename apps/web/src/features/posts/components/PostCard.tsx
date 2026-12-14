@@ -23,14 +23,35 @@ function Timestamp({ iso }: { iso: string }) {
   );
 }
 
-/** The read-only reply count; replying happens in the thread view. */
-function ReplyCount({ count }: { count: number }) {
-  return (
-    <span className="inline-flex items-center gap-1">
+const COUNT_CLASSES = 'inline-flex items-center gap-1';
+const COUNT_LINK_CLASSES = classNames(
+  COUNT_CLASSES,
+  'rounded-sm transition-colors hover:text-accent',
+  FOCUS_RING,
+);
+
+interface ReplyCountProps {
+  postId: string;
+  count: number;
+  /** The thread's focused post, whose replies are listed right below it: no link to itself. */
+  isFocused: boolean;
+}
+
+/** The reply count, linked to the thread view, which lists the replies and has the reply box. */
+function ReplyCount({ postId, count, isFocused }: ReplyCountProps) {
+  const contents = (
+    <>
       <Icon icon={MessageCircle} size={COUNT_ICON_SIZE} />
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{plural(count, 'reply', 'replies')}</span>
-    </span>
+    </>
+  );
+
+  if (isFocused) return <span className={COUNT_CLASSES}>{contents}</span>;
+  return (
+    <Link to={`/post/${postId}`} className={COUNT_LINK_CLASSES}>
+      {contents}
+    </Link>
   );
 }
 
@@ -65,8 +86,9 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
 
 /**
  * One post (spec section 11): the author linked to their profile, the time linked to the
- * thread, an "edited" marker, the content, its reply count and the like button. A deleted post is a
- * tombstone. The focused post of a thread shows its full time and larger text instead.
+ * thread, an "edited" marker, the content, its reply count (also linked to the thread) and the like
+ * button. A deleted post is a tombstone. The focused post of a thread shows its full time and
+ * larger text instead, and neither its time nor its reply count links to itself.
  */
 export function PostCard({ post, isFocused = false }: PostCardProps) {
   const nameId = useId();
@@ -132,7 +154,7 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
         </div>
 
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
-          <ReplyCount count={post.replyCount} />
+          <ReplyCount postId={post.id} count={post.replyCount} isFocused={isFocused} />
           <LikeButton post={post} />
         </footer>
       </div>
