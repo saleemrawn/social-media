@@ -35,7 +35,7 @@ export function ForgotPasswordPage() {
       <RecoveryHeading id="forgot-password-heading">Forgot your password?</RecoveryHeading>
       {sentMessage === null ? (
         <>
-          <p className="mb-6 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mb-6 text-sm text-ink-muted">
             Enter your account&apos;s email and username, and we&apos;ll email you a link to choose
             a new password.
           </p>
@@ -65,14 +65,11 @@ export function ForgotPasswordPage() {
           </form>
         </>
       ) : (
-        <p
-          role="status"
-          className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-        >
+        <p role="status" className="mt-4 rounded-xl bg-canvas px-3 py-2 text-sm text-ink">
           {sentMessage}
         </p>
       )}
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-6 text-sm text-ink-muted">
         <AuthLink to="/login">Back to login</AuthLink>
       </p>
     </section>

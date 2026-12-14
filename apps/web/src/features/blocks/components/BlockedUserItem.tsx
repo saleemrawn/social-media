@@ -31,7 +31,7 @@ export function BlockedUserItem({ user }: BlockedUserItemProps) {
             role="status"
             tabIndex={-1}
             ref={focusOnMount}
-            className="text-sm text-zinc-600 outline-none dark:text-zinc-400"
+            className="text-sm text-ink-muted outline-none"
           >
             Unblocked
           </p>

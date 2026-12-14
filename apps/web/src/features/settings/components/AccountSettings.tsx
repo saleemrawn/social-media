@@ -11,7 +11,7 @@ import { UsernameForm } from './UsernameForm';
  */
 export function AccountSettings() {
   return (
-    <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <div className="flex flex-col gap-2.5">
       <SettingsSection title="Username">
         <UsernameForm />
       </SettingsSection>

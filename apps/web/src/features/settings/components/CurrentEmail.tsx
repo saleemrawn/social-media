@@ -31,20 +31,20 @@ export function CurrentEmail() {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="min-w-0 font-semibold break-all">{email}</span>
         {emailVerified ? (
-          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 text-success">
             <Icon icon={BadgeCheck} size={16} />
             Verified
           </span>
         ) : (
           <>
-            <span className="text-amber-700 dark:text-amber-400">Unverified</span>
+            <span className="text-warning">Unverified</span>
             <ResendVerificationButton />
           </>
         )}
       </div>
       {pendingEmail !== null && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="min-w-0 text-zinc-600 dark:text-zinc-400">
+          <p className="min-w-0 text-ink-muted">
             Pending: <span className="font-semibold break-all">{pendingEmail}</span>
           </p>
           <ResendVerificationButton />

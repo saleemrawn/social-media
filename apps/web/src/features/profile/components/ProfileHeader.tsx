@@ -2,11 +2,11 @@ import { CalendarDays, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Profile } from '@odin/shared';
-import { Avatar, Icon } from '@/shared/ui';
+import { Avatar, CARD, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatJoinDate } from '@/shared/utils/formatPostTime';
 
-const MUTED = 'text-zinc-600 dark:text-zinc-400';
+const MUTED = 'text-ink-muted';
 const SMALL_ICON_SIZE = 16;
 
 export interface ProfileHeaderProps {
@@ -29,7 +29,7 @@ interface CountProps {
 function Count({ count, label, to, isLink }: CountProps) {
   const content = (
     <>
-      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{count}</span> {label}
+      <span className="font-semibold text-ink">{count}</span> {label}
     </>
   );
   if (!isLink) return <span className={MUTED}>{content}</span>;
@@ -38,7 +38,7 @@ function Count({ count, label, to, isLink }: CountProps) {
       to={to}
       className={classNames(
         'rounded-sm hover:underline',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         MUTED,
       )}
     >
@@ -60,10 +60,7 @@ export function ProfileHeader({
   const { username, displayName, relationship } = profile;
 
   return (
-    <section
-      aria-label="Profile"
-      className="border-b border-zinc-200 px-4 py-4 dark:border-zinc-800"
-    >
+    <section aria-label="Profile" className={classNames(CARD, 'mb-2.5 px-5 py-5')}>
       <div className="flex items-start justify-between gap-4">
         <Avatar src={profile.avatarUrl} name={displayName} size="lg" />
         {action}
@@ -76,7 +73,7 @@ export function ProfileHeader({
       <p className={classNames('flex flex-wrap items-center gap-2', MUTED)}>
         <span>@{username}</span>
         {relationship.followedBy && (
-          <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-medium dark:bg-zinc-800">
+          <span className="rounded-md bg-canvas px-1.5 py-0.5 text-xs font-medium">
             Follows you
           </span>
         )}

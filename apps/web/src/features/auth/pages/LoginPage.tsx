@@ -59,7 +59,7 @@ export function LoginPage() {
 
   return (
     <section aria-labelledby="login-heading">
-      <h1 id="login-heading" className="mb-6 text-2xl font-bold">
+      <h1 id="login-heading" className="mb-6 text-2xl font-extrabold tracking-[-0.03em]">
         Log in to Odin
       </h1>
       <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void form.handleSubmit(e)}>
@@ -84,7 +84,7 @@ export function LoginPage() {
           Log in
         </Button>
       </form>
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-6 text-sm text-ink-muted">
         New to Odin? <AuthLink to="/register">Create an account</AuthLink>
       </p>
     </section>

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, EmptyState, Spinner, UserListItem } from '@/shared/ui';
+import { Button, CARD, EmptyState, Spinner, UserListItem } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import { searchUsers } from '../api';
 
 export interface SearchResultsProps {
@@ -26,7 +27,7 @@ export function SearchResults({ query }: SearchResultsProps) {
   if (results.status === 'error' || !results.data) {
     return (
       <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-        <p className="text-zinc-600 dark:text-zinc-400">Couldn&apos;t search right now.</p>
+        <p className="text-ink-muted">Couldn&apos;t search right now.</p>
         <Button variant="secondary" size="sm" onClick={results.retry}>
           Try again
         </Button>
@@ -42,7 +43,7 @@ export function SearchResults({ query }: SearchResultsProps) {
   }
   return (
     <section aria-label="Search results">
-      <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+      <ul className={classNames(CARD, 'mt-2.5 divide-y divide-line overflow-hidden')}>
         {results.data.items.map((user) => (
           <li key={user.id}>
             <UserListItem user={user} />

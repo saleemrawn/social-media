@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { USER_SEARCH_QUERY_MAX_LENGTH } from '@odin/shared';
-import { EmptyState, TextField } from '@/shared/ui';
+import { CARD, EmptyState, PAGE_TITLE, TextField } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import { SearchResults } from '../components/SearchResults';
 import { useSearchQuery } from '../hooks/useSearchQuery';
 
@@ -18,14 +19,8 @@ export function SearchPage() {
 
   return (
     <>
-      <h1 className="border-b border-zinc-200 px-4 py-3 text-xl font-bold dark:border-zinc-800">
-        Search
-      </h1>
-      <form
-        role="search"
-        onSubmit={handleSubmit}
-        className="border-b border-zinc-200 p-4 dark:border-zinc-800"
-      >
+      <h1 className={classNames('px-2 py-3', PAGE_TITLE)}>Search</h1>
+      <form role="search" onSubmit={handleSubmit} className={classNames(CARD, 'p-4')}>
         <TextField
           label="Search people"
           type="search"

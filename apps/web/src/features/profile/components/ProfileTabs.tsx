@@ -47,7 +47,7 @@ function PostsTab({ username }: TabProps) {
 function ReplyWithParent({ reply }: { reply: ReplyItem }) {
   return (
     <div>
-      <div className="relative before:absolute before:top-14 before:bottom-0 before:left-9 before:w-0.5 before:bg-zinc-200 dark:before:bg-zinc-800">
+      <div className="relative before:absolute before:top-14 before:bottom-0 before:left-9 before:w-0.5 before:bg-line">
         <ThreadPostCard post={reply.parent} />
       </div>
       <PostCard post={reply.post} />

@@ -1,5 +1,5 @@
 import { Heart } from 'lucide-react';
-import { Icon } from '@/shared/ui';
+import { FOCUS_RING, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { plural } from '@/shared/utils/plural';
 import { useLike } from '../hooks/useLike';
@@ -7,11 +7,11 @@ import type { LikeTarget } from '../hooks/useLike';
 
 const ICON_SIZE = 18;
 
-const BASE_CLASSES =
-  'inline-flex items-center gap-1 rounded-sm transition-colors ' +
-  'hover:text-rose-600 dark:hover:text-rose-400 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600';
-const LIKED_CLASSES = 'text-rose-600 dark:text-rose-400';
+const BASE_CLASSES = classNames(
+  'inline-flex items-center gap-1 rounded-sm transition-colors hover:text-accent',
+  FOCUS_RING,
+);
+const LIKED_CLASSES = 'font-semibold text-accent';
 
 /**
  * The like count as a toggle (spec 5.6): pressed when the viewer likes the post. It updates

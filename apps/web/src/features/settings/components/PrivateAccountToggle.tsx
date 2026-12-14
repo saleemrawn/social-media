@@ -35,7 +35,7 @@ export function PrivateAccountToggle() {
         onClose={() => setIsConfirming(false)}
         title="Make your account public?"
       >
-        <p className="text-zinc-600 dark:text-zinc-400">
+        <p className="text-ink-muted">
           Anyone will be able to see your posts. Pending follow requests will be accepted.
         </p>
         <div className="mt-6 flex justify-end gap-2">

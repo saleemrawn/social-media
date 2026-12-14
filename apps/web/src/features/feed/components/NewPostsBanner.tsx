@@ -21,7 +21,7 @@ export function NewPostsBanner({ count, onShow }: NewPostsBannerProps) {
         <button
           type="button"
           onClick={onShow}
-          className="mt-2 inline-flex h-fit items-center gap-1.5 rounded-full bg-sky-600 px-4 py-1.5 text-sm font-semibold text-white shadow-md hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-zinc-950 dark:hover:bg-sky-400"
+          className="mt-2 inline-flex h-fit items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary shadow-md hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Icon icon={ArrowUp} size={ICON_SIZE} />
           {plural(count, 'new post')}

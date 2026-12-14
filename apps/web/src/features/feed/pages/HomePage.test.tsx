@@ -80,7 +80,7 @@ describe('HomePage', () => {
     expect(
       await within(feed()).findByRole('heading', { name: 'Your feed is empty' }),
     ).toBeInTheDocument();
-    expect(feed()).toHaveTextContent('Posts from you and the people you follow show up here.');
+    expect(feed()).toHaveTextContent('Follow a few people to fill your feed.');
   });
 
   test('offers to try again when the feed fails to load', async () => {

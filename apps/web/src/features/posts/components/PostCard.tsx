@@ -2,7 +2,7 @@ import { Lock, MessageCircle } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import type { PostDTO } from '@odin/shared';
-import { Avatar, Icon } from '@/shared/ui';
+import { Avatar, FOCUS_RING, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
 import { plural } from '@/shared/utils/plural';
@@ -10,9 +10,8 @@ import { LikeButton } from './LikeButton';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
 
-const FOCUS_RING =
-  'rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600';
-const MUTED = 'text-zinc-600 dark:text-zinc-400';
+const LINK_FOCUS = classNames('rounded-sm', FOCUS_RING);
+const MUTED = 'text-ink-muted';
 const BADGE_ICON_SIZE = 14;
 const COUNT_ICON_SIZE = 18;
 
@@ -54,7 +53,7 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
         {!isFocused && (
           <Link
             to={`/post/${post.id}`}
-            className={classNames('text-sky-700 hover:underline dark:text-sky-400', FOCUS_RING)}
+            className={classNames('text-accent hover:underline', LINK_FOCUS)}
           >
             View thread
           </Link>
@@ -91,7 +90,7 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
         <header className="flex flex-wrap items-baseline gap-x-1 text-sm">
           <Link
             to={profilePath}
-            className={classNames('flex min-w-0 items-baseline gap-1 hover:underline', FOCUS_RING)}
+            className={classNames('flex min-w-0 items-baseline gap-1 hover:underline', LINK_FOCUS)}
           >
             <span id={nameId} className="truncate font-semibold">
               {author.displayName}
@@ -116,7 +115,7 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
           ) : (
             <Link
               to={`/post/${post.id}`}
-              className={classNames('hover:underline', MUTED, FOCUS_RING)}
+              className={classNames('hover:underline', MUTED, LINK_FOCUS)}
             >
               <Timestamp iso={post.createdAt} />
             </Link>

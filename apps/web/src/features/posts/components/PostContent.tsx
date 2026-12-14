@@ -1,8 +1,8 @@
+import { FOCUS_RING } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import { splitLinks } from '@/shared/utils/linkify';
 
-const LINK_CLASSES =
-  'text-sky-700 underline-offset-2 hover:underline dark:text-sky-400 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600';
+const LINK_CLASSES = classNames('text-accent underline-offset-2 hover:underline', FOCUS_RING);
 
 /**
  * Post text as plain text (spec section 12): never HTML, line breaks kept, and http(s) URLs

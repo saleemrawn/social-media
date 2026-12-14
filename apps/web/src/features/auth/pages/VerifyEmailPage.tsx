@@ -18,7 +18,7 @@ function hasSomethingToVerify(user: CurrentUser | null): boolean {
 
 function Verifying() {
   return (
-    <p className="mt-4 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+    <p className="mt-4 flex items-center gap-2 text-sm text-ink-muted">
       <Spinner size={16} label="Verifying your email" />
       <span aria-hidden="true">Verifying your email…</span>
     </p>
@@ -88,7 +88,7 @@ export function VerifyEmailPage() {
           canResend={isSignedIn && hasSomethingToVerify(user)}
         />
       )}
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-6 text-sm text-ink-muted">
         {isSignedIn ? (
           <AuthLink to="/">Back to home</AuthLink>
         ) : (

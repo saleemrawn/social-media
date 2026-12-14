@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import { Composer, PostCard } from '@/features/posts';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, PagedList } from '@/shared/ui';
+import { EmptyState, PAGE_TITLE, PagedList } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import type { PagedListMessages } from '@/shared/ui';
 import { fetchFeed } from '../api';
 import { NewPostsBanner } from '../components/NewPostsBanner';
@@ -37,7 +38,7 @@ export function HomePage() {
       <h1
         ref={headingRef}
         tabIndex={-1}
-        className="scroll-mt-12 border-b border-zinc-200 px-4 py-3 text-xl font-bold outline-none md:scroll-mt-0 dark:border-zinc-800"
+        className={classNames('scroll-mt-12 px-2 py-3 outline-none md:scroll-mt-0', PAGE_TITLE)}
       >
         Home
       </h1>
@@ -48,9 +49,7 @@ export function HomePage() {
         label="Feed"
         renderItem={(post) => <PostCard post={post} />}
         empty={
-          <EmptyState title="Your feed is empty">
-            Posts from you and the people you follow show up here.
-          </EmptyState>
+          <EmptyState title="Your feed is empty">Follow a few people to fill your feed.</EmptyState>
         }
         messages={FEED_MESSAGES}
       />

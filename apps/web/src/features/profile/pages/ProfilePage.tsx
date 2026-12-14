@@ -6,7 +6,7 @@ import { BlockButton, useBlock } from '@/features/blocks';
 import { FollowButton, useFollow } from '@/features/follows';
 import { isApiStatus } from '@/shared/api';
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, EmptyState, PageHeader, Spinner } from '@/shared/ui';
+import { Button, EmptyState, FOCUS_RING, PageHeader, Spinner } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { fetchProfile } from '../api';
 import { blockedProfile, unblockedProfile } from '../blockState';
@@ -17,8 +17,8 @@ import { plural } from '@/shared/utils/plural';
 /** Styled like a secondary small `Button`. */
 const LINK_BUTTON_CLASSES = classNames(
   'inline-flex h-8 items-center rounded-full border px-3 text-sm font-semibold transition-colors',
-  'border-zinc-300 bg-white hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800',
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600',
+  'border-line-strong bg-surface text-ink hover:bg-canvas',
+  FOCUS_RING,
 );
 
 /**
@@ -136,7 +136,7 @@ function ProfileContent({ username }: { username: string }) {
           </EmptyState>
         ) : (
           <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-            <p className="text-zinc-600 dark:text-zinc-400">Couldn&apos;t load this profile.</p>
+            <p className="text-ink-muted">Couldn&apos;t load this profile.</p>
             <Button variant="secondary" size="sm" onClick={profile.retry}>
               Try again
             </Button>

@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
+import { PAGE_TITLE } from '@/shared/ui';
 
 export function NotFoundPage() {
   return (
-    <section className="p-4">
-      <h1 className="text-xl font-bold">Page not found</h1>
-      <p className="mt-2 text-zinc-600 dark:text-zinc-400">
+    <section className="px-2 py-3">
+      <h1 className={PAGE_TITLE}>Page not found</h1>
+      <p className="mt-2 text-ink-muted">
         This page doesn’t exist.{' '}
-        <Link to="/" className="text-sky-600 underline hover:no-underline dark:text-sky-400">
+        <Link to="/" className="text-accent underline hover:no-underline">
           Go home
         </Link>
       </p>

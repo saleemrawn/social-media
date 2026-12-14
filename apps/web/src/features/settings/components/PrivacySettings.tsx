@@ -1,4 +1,6 @@
 import { BlockedUserList } from '@/features/blocks';
+import { SECTION_TITLE } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import { PrivateAccountToggle } from './PrivateAccountToggle';
 import { SettingsSection } from './SettingsSection';
 
@@ -8,12 +10,12 @@ import { SettingsSection } from './SettingsSection';
  */
 export function PrivacySettings() {
   return (
-    <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <div className="flex flex-col gap-2.5">
       <SettingsSection title="Private account">
         <PrivateAccountToggle />
       </SettingsSection>
-      <div className="flex flex-col gap-2 pt-6">
-        <h2 className="px-4 text-lg font-bold">Blocked accounts</h2>
+      <div className="flex flex-col gap-2.5 pt-2">
+        <h2 className={classNames('px-2', SECTION_TITLE)}>Blocked accounts</h2>
         <BlockedUserList />
       </div>
     </div>

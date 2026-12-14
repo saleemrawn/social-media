@@ -4,7 +4,8 @@ import type { PostDTO, ThreadPost } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, EmptyState, PagedList, PageHeader, Spinner } from '@/shared/ui';
+import { Button, CARD, EmptyState, PagedList, PageHeader, Spinner } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import type { PagedListMessages } from '@/shared/ui';
 import { fetchReplies, fetchThread } from '../api';
 import { Composer } from '../components/Composer';
@@ -26,7 +27,7 @@ function isNotFound(error: unknown): boolean {
 function ThreadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-      <p className="text-zinc-600 dark:text-zinc-400">Couldn&apos;t load this post.</p>
+      <p className="text-ink-muted">Couldn&apos;t load this post.</p>
       <Button variant="secondary" size="sm" onClick={onRetry}>
         Try again
       </Button>
@@ -86,12 +87,9 @@ function Thread({ postId }: { postId: string }) {
   return (
     <>
       {hasAncestors && (
-        <ol
-          aria-label="Earlier in this thread"
-          className="divide-y divide-zinc-200 border-b border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"
-        >
+        <ol aria-label="Earlier in this thread" className="mb-2.5 flex flex-col gap-2.5">
           {ancestors.map((ancestor) => (
-            <li key={ancestor.id}>
+            <li key={ancestor.id} className={CARD}>
               <ThreadPostCard post={ancestor} />
             </li>
           ))}
@@ -100,7 +98,7 @@ function Thread({ postId }: { postId: string }) {
       {/* The mobile top bar is sticky, so leave room for it when scrolling here. */}
       <div
         ref={focusedRef}
-        className="scroll-mt-12 border-b border-zinc-200 bg-sky-50/50 md:scroll-mt-0 dark:border-zinc-800 dark:bg-sky-950/20"
+        className={classNames(CARD, 'mb-2.5 scroll-mt-14 ring-2 ring-accent/40 md:scroll-mt-2')}
       >
         <PostCard post={{ ...post, replyCount: post.replyCount + addedReplies }} isFocused />
       </div>

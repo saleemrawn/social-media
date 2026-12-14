@@ -18,6 +18,7 @@ export function BlockedUserList() {
 
   return (
     <PagedList<UserSummary>
+      layout="grouped"
       list={blocked}
       label="Blocked accounts"
       renderItem={(user) => <BlockedUserItem user={user} />}

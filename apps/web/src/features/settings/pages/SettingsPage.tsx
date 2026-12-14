@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ComponentType } from 'react';
-import { Tabs } from '@/shared/ui';
+import { PAGE_TITLE, Tabs } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import type { TabItem } from '@/shared/ui';
 import { AccountSettings } from '../components/AccountSettings';
 import { AppearanceSettings } from '../components/AppearanceSettings';
@@ -30,9 +31,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <h1 className="border-b border-zinc-200 px-4 py-3 text-xl font-bold dark:border-zinc-800">
-        Settings
-      </h1>
+      <h1 className={classNames('px-2 py-3', PAGE_TITLE)}>Settings</h1>
       <Tabs items={TABS} value={tab} onChange={setTab} label="Settings">
         <Panel />
       </Tabs>

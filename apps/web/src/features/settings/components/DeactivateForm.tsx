@@ -48,7 +48,7 @@ export function DeactivateForm() {
 
   return (
     <>
-      <p className="text-zinc-600 dark:text-zinc-400">
+      <p className="text-ink-muted">
         Your profile, posts, replies and likes will be hidden from everyone, and you’ll be signed
         out everywhere. Your username stays reserved. To come back, log in and reactivate your
         account.
@@ -75,7 +75,7 @@ export function DeactivateForm() {
         onClose={() => setIsConfirming(false)}
         title="Deactivate your account?"
       >
-        <p className="text-zinc-600 dark:text-zinc-400">
+        <p className="text-ink-muted">
           You’ll be signed out on every device. You can reactivate by logging in again.
         </p>
         <div className="mt-6 flex justify-end gap-2">

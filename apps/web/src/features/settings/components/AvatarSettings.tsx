@@ -64,9 +64,9 @@ export function AvatarSettings() {
           onChange={handleChange}
         />
         {avatar.error === null ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">JPEG, PNG or WebP, up to 2 MB.</p>
+          <p className="text-sm text-ink-muted">JPEG, PNG or WebP, up to 2 MB.</p>
         ) : (
-          <p id={errorId} role="alert" className="text-sm text-red-700 dark:text-red-400">
+          <p id={errorId} role="alert" className="text-sm text-danger">
             {avatar.error}
           </p>
         )}

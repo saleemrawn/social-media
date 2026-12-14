@@ -42,7 +42,7 @@ export function RegisterPage() {
 
   return (
     <section aria-labelledby="register-heading">
-      <h1 id="register-heading" className="mb-6 text-2xl font-bold">
+      <h1 id="register-heading" className="mb-6 text-2xl font-extrabold tracking-[-0.03em]">
         Create your account
       </h1>
       <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void form.handleSubmit(e)}>
@@ -67,7 +67,7 @@ export function RegisterPage() {
           Create account
         </Button>
       </form>
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-6 text-sm text-ink-muted">
         Already have an account? <AuthLink to="/login">Log in</AuthLink>
       </p>
     </section>

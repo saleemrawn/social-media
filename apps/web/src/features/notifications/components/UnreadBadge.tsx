@@ -16,8 +16,8 @@ export function UnreadBadge({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={classNames(
-        'min-w-4.5 rounded-full bg-sky-600 px-1 text-center text-[11px] leading-4.5 font-bold',
-        'text-white ring-2 ring-white dark:bg-sky-500 dark:text-zinc-950 dark:ring-zinc-950',
+        'min-w-4.5 rounded-full bg-highlight px-1 text-center text-[11px] leading-4.5 font-bold',
+        'text-on-highlight ring-2 ring-canvas',
         className,
       )}
     >

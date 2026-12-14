@@ -1,5 +1,6 @@
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, Spinner } from '@/shared/ui';
+import { Button, CARD, Spinner } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import { fetchMe } from '../api';
 import { AvatarSettings } from './AvatarSettings';
 import { ProfileForm } from './ProfileForm';
@@ -9,7 +10,7 @@ export function ProfileSettings() {
   const me = useResource(fetchMe);
 
   return (
-    <div className="flex flex-col gap-6 px-4 py-6">
+    <div className={classNames(CARD, 'flex flex-col gap-6 p-6')}>
       <AvatarSettings />
       {me.status === 'loading' && (
         <div className="flex justify-center py-8">
@@ -18,7 +19,7 @@ export function ProfileSettings() {
       )}
       {me.status === 'error' && (
         <div className="flex flex-col items-center gap-3 py-8 text-center">
-          <p className="text-zinc-600 dark:text-zinc-400">Couldn&apos;t load your profile.</p>
+          <p className="text-ink-muted">Couldn&apos;t load your profile.</p>
           <Button variant="secondary" size="sm" onClick={me.retry}>
             Try again
           </Button>

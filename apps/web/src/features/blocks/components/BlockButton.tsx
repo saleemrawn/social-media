@@ -57,7 +57,7 @@ export function BlockButton({
         onClose={() => setIsConfirming(false)}
         title={`Block @${username}?`}
       >
-        <p className="text-zinc-600 dark:text-zinc-400">
+        <p className="text-ink-muted">
           You won’t see their posts, and they won’t be able to interact with you.
         </p>
         <div className="mt-6 flex justify-end gap-2">

@@ -13,7 +13,7 @@ interface RecoveryHeadingProps {
 /** The page heading for the emailed-link pages, with its icon. */
 export function RecoveryHeading({ id, icon = KeyRound, children }: RecoveryHeadingProps) {
   return (
-    <h1 id={id} className="mb-2 flex items-center gap-2 text-2xl font-bold">
+    <h1 id={id} className="mb-2 flex items-center gap-2 text-2xl font-extrabold tracking-[-0.03em]">
       <Icon icon={icon} size={24} />
       {children}
     </h1>

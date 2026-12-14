@@ -4,7 +4,7 @@ import { codePointLength, POST_MAX_LENGTH, validatePostContent } from '@odin/sha
 import type { PostDTO } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
 import { fieldErrors } from '@/shared/api';
-import { Avatar, Button, notify } from '@/shared/ui';
+import { Avatar, Button, CARD, notify } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { createPost } from '../api';
 
@@ -13,8 +13,8 @@ const COUNTER_WARNING_AT = 20;
 
 const TEXTAREA_CLASSES =
   'block w-full resize-none bg-transparent text-lg field-sizing-content min-h-20 ' +
-  'rounded-md placeholder:text-zinc-500 disabled:cursor-not-allowed ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-600';
+  'rounded-md placeholder:text-ink-muted disabled:cursor-not-allowed ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
 
 export interface ComposerProps {
   /** Called with the published post, e.g. to show it at the top of the feed. */
@@ -57,9 +57,9 @@ function counterLabel(remaining: number): string {
 }
 
 function counterClasses(remaining: number): string {
-  if (remaining < 0) return 'font-semibold text-red-700 dark:text-red-400';
-  if (remaining <= COUNTER_WARNING_AT) return 'text-amber-700 dark:text-amber-400';
-  return 'text-zinc-600 dark:text-zinc-400';
+  if (remaining < 0) return 'font-semibold text-danger';
+  if (remaining <= COUNTER_WARNING_AT) return 'text-warning';
+  return 'text-ink-muted';
 }
 
 /**
@@ -121,7 +121,7 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
       aria-label={copy.form}
       noValidate
       onSubmit={(event) => void handleSubmit(event)}
-      className="flex gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800"
+      className={classNames(CARD, 'mb-2.5 flex gap-3 px-4 py-3')}
     >
       <Avatar src={avatarUrl} name={displayName} className="hidden sm:inline-flex" />
       <div className="min-w-0 flex-1">
@@ -147,12 +147,12 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
           className={TEXTAREA_CLASSES}
         />
         {!emailVerified && (
-          <p id={ids.hint} className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          <p id={ids.hint} className="mt-1 text-sm text-ink-muted">
             {copy.unverifiedHint}
           </p>
         )}
         {error !== null && (
-          <p id={ids.error} className="mt-1 text-sm text-red-700 dark:text-red-400">
+          <p id={ids.error} className="mt-1 text-sm text-danger">
             {error}
           </p>
         )}

@@ -23,6 +23,7 @@ export function FollowRequestList({ onSettled }: FollowRequestListProps) {
 
   return (
     <PagedList<UserSummary>
+      layout="grouped"
       list={requests}
       label="Follow requests"
       renderItem={(user) => <FollowRequestItem user={user} onSettled={onSettled} />}

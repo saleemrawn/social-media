@@ -4,7 +4,8 @@ import type { NotificationDTO } from '@odin/shared';
 import { FollowRequestList } from '@/features/follows';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useSocketEvent } from '@/shared/realtime';
-import { EmptyState, PagedList, Tabs } from '@/shared/ui';
+import { EmptyState, PAGE_TITLE, PagedList, Tabs } from '@/shared/ui';
+import { classNames } from '@/shared/utils/classNames';
 import type { PagedListMessages, TabItem } from '@/shared/ui';
 import { fetchNotifications } from '../api';
 import { NotificationItem } from '../components/NotificationItem';
@@ -66,9 +67,7 @@ export function NotificationsPage() {
 
   return (
     <>
-      <h1 className="border-b border-zinc-200 px-4 py-3 text-xl font-bold dark:border-zinc-800">
-        Notifications
-      </h1>
+      <h1 className={classNames('px-2 py-3', PAGE_TITLE)}>Notifications</h1>
       <Tabs items={TABS} value={tab} onChange={setTab} label="Notifications">
         {tab === 'all' ? <AllTab onReviewRequests={() => setTab('requests')} /> : <RequestsTab />}
       </Tabs>

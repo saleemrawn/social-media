@@ -5,11 +5,7 @@ import type { ReactNode } from 'react';
 export function AuthLink({ to, children }: { to: string; children: ReactNode }) {
   const state: unknown = useLocation().state;
   return (
-    <Link
-      to={to}
-      state={state}
-      className="font-semibold text-sky-700 underline hover:no-underline dark:text-sky-400"
-    >
+    <Link to={to} state={state} className="font-semibold text-accent underline hover:no-underline">
       {children}
     </Link>
   );
