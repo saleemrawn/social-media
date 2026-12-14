@@ -639,7 +639,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - As each page loads, the ids of its unread notifications are marked read (each id once, StrictMode included), then the badge's count is refetched. A failure shows no toast: the badge stays, and those ids are sent again with the next page.
   - A `notification:new` push while the All tab is open adds the notification at the top, unread, and it is marked read like the rest. No toast is shown for a new notification anywhere. The Follow requests tab doesn't update live.
   - Follow requests: an `InfiniteList` of `UserListItem`s with Accept and Reject ("No pending requests" when empty). Both wait for the server, with the buttons disabled meanwhile; a settled row replaces its buttons with "Accepted" or "Removed", which takes the focus. A `404` on accept (the request was cancelled or the requester left) shows "No longer pending"; any other failure shows a toast and keeps the buttons.
-- SettingsPage (`/settings`, spec 5.8): an `h1` "Settings" and the tabs (local state, opening on Profile). B13 builds Profile, B14 Account and B15 Privacy; B16 adds Deactivate to Account.
+- SettingsPage (`/settings`, spec 5.8): an `h1` "Settings" and the tabs (local state, opening on Profile). B13 builds Profile, B14 Account and B15 Privacy; B16 adds Deactivate to Account; B17 builds Appearance.
   - Profile: the avatar first, then a form with "Display name" and "Bio" (a text box with "{n} characters left", counted on the trimmed text in code points, as the API counts) and Save, filled from `GET /me` (a spinner, then the form or "Try again"). Save sends both fields to `PATCH /me`; the client checks them first (`validateDisplayName`, `validateBio`). Success shows "Profile saved", puts the saved (trimmed) values back in the form and updates the session's user, so the account block follows. A server field error shows on its field; any other failure is a toast, and the text is kept.
   - Avatar: the current avatar (`lg`), "Change avatar" (`Camera`), which opens the file picker (JPEG, PNG or WebP), and "Remove avatar" while there is one. A chosen file uploads at once (`PUT /me/avatar`), with no preview; Remove deletes at once, with no confirmation. Both wait for the server, with the buttons disabled and the one in flight spinning. A file of another type or over 2 MB (`validateAvatarFile`) or one the API rejects shows its error below the buttons and sends nothing more; any other failure is a toast and changes nothing. Success updates the session's user and shows "Avatar updated" or "Avatar removed".
   - Account: four sections, Username, Email, Password and Deactivate, each its own form with a "Current password" field. It fetches nothing: what it shows comes from the session's user, and each save puts the API's answer back into the session, so the Profile link, the account block and the verify banner follow. A wrong current password shows on that field and a `409` on the name or address; any other failure is a toast, and the text is kept.
@@ -650,6 +650,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - Privacy: two sections, Private account and Blocked accounts.
     - Private account: a "Private account" switch, "Only people you approve can see your posts, replies and likes.", showing the session's user (it fetches nothing). Turning it on saves at once (`PATCH /me` with `{ isPrivate: true }`). Turning it off first asks "Make your account public?" ("Anyone will be able to see your posts. Pending follow requests will be accepted.") with Cancel and "Make public", since going public accepts every pending request (5.4). A save waits for the server, with the switch disabled, then puts the answer into the session's user and shows "Your account is now private" or "Your account is now public"; a failure is a toast and the switch keeps its state.
     - Blocked accounts: an `InfiniteList` of `UserListItem`s from `GET /me/blocks`, each with Unblock ("No blocked accounts" when empty). Unblock waits for the server, with the button spinning; success replaces it with "Unblocked", which takes the focus, and the row stays until the tab is opened again. A failure is a toast and keeps the button.
+  - Appearance: a "Theme" section with three radios, System ("Match your device's setting"), Light and Dark. The choice belongs to the device, not the account (see Layout), so it fetches and sends nothing: a choice applies at once, with no Save and no toast.
 - Email verification (5.10):
   - While `emailVerified` is false, AppLayout shows a `VerifyEmailBanner` at the top: "Verify {email} to post and interact. Resend email". A resend answered with `409` (nothing to verify, e.g. verified on another device) refetches the current user, which hides the banner.
   - The composer and reply box are disabled, with a hint pointing to the banner. Like and follow buttons stay enabled; an `EMAIL_NOT_VERIFIED` response rolls back the optimistic update and shows the error toast.
@@ -659,7 +660,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - Layout: responsive Tailwind.
   - Desktop has a left nav sidebar and a center column.
   - Mobile has a bottom tab bar.
-  - Dark mode follows `prefers-color-scheme`.
+  - Theme: System (the default), Light or Dark, chosen in Settings → Appearance and kept per device in `localStorage` (`odin:theme`; System removes the key). System follows `prefers-color-scheme`, live. Tailwind's `dark:` variant follows a `dark` class on `<html>`, which a small inline script in `index.html` sets before first paint, so the wrong theme never flashes, and `shared/theme` keeps it up to date (including a choice made in another tab). Signed-out pages use the device's choice too. The root's `color-scheme` matches, so native controls and scrollbars follow.
   - Semantic HTML, labelled controls and visible focus states.
 
 ### Icons (Lucide)
@@ -695,7 +696,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
 ### Toasts (sonner)
 
-- One `<Toaster />` (`shared/ui/Toaster.tsx`) is mounted in `app/` providers. Position: `top-center` on every screen size; below 600px sonner spans the full width. `theme="system"` follows dark mode.
+- One `<Toaster />` (`shared/ui/Toaster.tsx`) is mounted in `app/` providers. Position: `top-center` on every screen size; below 600px sonner spans the full width. It takes the theme on screen (the choice, or the OS scheme for System).
 - A small wrapper, `shared/ui/toast.ts`, exposes `notify.success`, `notify.error` and `notify.fromApiError(err)` (added with the API client in B2, since it needs `ApiError`).
   - `fromApiError` maps error codes to friendly messages. For `RATE_LIMITED` it shows "Slow down — try again in N s", using `Retry-After`. For `EMAIL_NOT_VERIFIED` it shows "Verify your email address for full access". A `NetworkError` shows "Can't reach the server. Check your connection."; any other `ApiError` shows its message.
   - Features call the wrapper rather than importing `sonner` directly, which keeps styling and messages consistent.
@@ -917,5 +918,6 @@ Each Playwright flow (section 14) is written in the step that makes it possible,
 - **B14. Settings: Account:** username, email (including a pending change) and password. The password change holds the `odin:refresh` Web Lock until its response has set the new cookie (section 8). E2E flow 8.
 - **B15. Settings: Privacy:** the private toggle and blocked users. E2E flow 4.
 - **B16. Settings: Deactivate:** the last section of the Account tab. E2E flow 6 through the UI.
+- **B17. Settings: Appearance:** the System / Light / Dark theme, kept per device, with an E2E spec that picks Dark, keeps it through a reload and on the login page, and has System follow the device.
 
 **Milestone:** the web tests and the whole Playwright suite (section 14, flows 1–8) pass.
