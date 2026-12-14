@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { validatePassword, validatePasswordConfirmation } from '@odin/shared';
+import { PASSWORD_HINT, validatePassword, validatePasswordConfirmation } from '@odin/shared';
 import { ApiError } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
 import type { FormErrors, FormValues } from '@/shared/hooks/useForm';
@@ -64,7 +64,7 @@ export function ResetPasswordPage() {
             label="New password"
             type="password"
             autoComplete="new-password"
-            hint="At least 8 characters"
+            hint={PASSWORD_HINT}
             {...form.fieldProps('newPassword')}
           />
           <TextField

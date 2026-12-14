@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
+import { PASSWORD_HINT, PASSWORD_RULES_MESSAGE } from '@odin/shared';
 import { aCurrentUser, anAuthResponse } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
@@ -10,7 +11,7 @@ const VALID = {
   username: 'newbie',
   displayName: 'New Person',
   email: 'new@example.com',
-  password: 'password123',
+  password: 'Password123!',
 };
 
 async function fill(values: Partial<typeof VALID>) {
@@ -81,6 +82,25 @@ describe('RegisterPage', () => {
       'Password must be at least 8 characters',
     );
     expect(screen.getByLabelText('Username')).toHaveFocus();
+    expect(calls).toBe(0);
+  });
+
+  test('refuses a password without every character class, under a hint that gives the rules', async () => {
+    let calls = 0;
+    server.use(
+      http.post('/api/auth/register', () => {
+        calls += 1;
+        return HttpResponse.json(anAuthResponse());
+      }),
+    );
+    await renderRegister();
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(PASSWORD_HINT);
+
+    await fill({ ...VALID, password: 'password123' });
+    await submit();
+
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(PASSWORD_RULES_MESSAGE);
+    expect(screen.getByLabelText('Password')).toHaveFocus();
     expect(calls).toBe(0);
   });
 

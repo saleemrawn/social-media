@@ -29,9 +29,9 @@ async function fillAndSubmit({ email, currentPassword, newPassword, confirmPassw
 
 const VALID_ENTRIES: Entries = {
   email: 'alice@example.com',
-  currentPassword: 'old-password',
-  newPassword: 'new-password',
-  confirmPassword: 'new-password',
+  currentPassword: 'Old-password1',
+  newPassword: 'New-password1',
+  confirmPassword: 'New-password1',
 };
 
 async function renderReactivate(path: InitialEntry = '/reactivate') {
@@ -58,8 +58,8 @@ describe('ReactivatePage', () => {
     expect(await screen.findByText('Welcome back — your account is reactivated')).toBeVisible();
     expect(body).toEqual({
       email: 'alice@example.com',
-      currentPassword: 'old-password',
-      newPassword: 'new-password',
+      currentPassword: 'Old-password1',
+      newPassword: 'New-password1',
     });
   });
 
@@ -126,8 +126,8 @@ describe('ReactivatePage', () => {
 
     await fillAndSubmit({
       email: 'alice@example.com',
-      currentPassword: 'same-password',
-      newPassword: 'same-password',
+      currentPassword: 'Same-password1',
+      newPassword: 'Same-password1',
       confirmPassword: 'other-password',
     });
 

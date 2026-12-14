@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router';
-import { validateNewPassword, validatePasswordConfirmation } from '@odin/shared';
+import { PASSWORD_HINT, validateNewPassword, validatePasswordConfirmation } from '@odin/shared';
 import type { ReactivateRequest } from '@odin/shared';
 import { ApiError } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
@@ -84,7 +84,7 @@ export function ReactivatePage() {
           label="New password"
           type="password"
           autoComplete="new-password"
-          hint="At least 8 characters, different from your current one"
+          hint={`${PASSWORD_HINT}, different from your current one`}
           {...form.fieldProps('newPassword')}
         />
         <TextField

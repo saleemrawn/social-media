@@ -1,4 +1,5 @@
 import {
+  PASSWORD_HINT,
   validateDisplayName,
   validateEmail,
   validatePassword,
@@ -59,7 +60,7 @@ export function RegisterPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
-          hint="At least 8 characters"
+          hint={PASSWORD_HINT}
           {...form.fieldProps('password')}
         />
         <Button type="submit" isLoading={form.isSubmitting} className="mt-2">

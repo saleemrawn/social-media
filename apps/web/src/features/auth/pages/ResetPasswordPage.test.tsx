@@ -41,14 +41,14 @@ describe('ResetPasswordPage', () => {
     );
     const { router } = await renderResetPassword();
 
-    await fillAndSubmit('new-password', 'new-password');
+    await fillAndSubmit('New-password1', 'New-password1');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Log in to Odin' }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
     expect(await screen.findByText('Password reset — log in with your new password')).toBeVisible();
-    expect(body).toEqual({ token: TOKEN, newPassword: 'new-password' });
+    expect(body).toEqual({ token: TOKEN, newPassword: 'New-password1' });
   });
 
   test('checks the new password and its confirmation before sending anything', async () => {
@@ -90,7 +90,7 @@ describe('ResetPasswordPage', () => {
     );
     await renderResetPassword();
 
-    await fillAndSubmit('new-password', 'new-password');
+    await fillAndSubmit('New-password1', 'New-password1');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(INVALID_LINK);
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('ResetPasswordPage', () => {
     );
     await renderResetPassword();
 
-    await fillAndSubmit('new-password', 'new-password');
+    await fillAndSubmit('New-password1', 'New-password1');
 
     expect(await screen.findByText('Password is too long')).toBeInTheDocument();
     expect(screen.getByLabelText('New password')).toHaveAttribute('aria-invalid', 'true');

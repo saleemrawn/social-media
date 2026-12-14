@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
-import { SAME_PASSWORD_MESSAGE } from '@odin/shared';
+import { PASSWORD_HINT, PASSWORD_RULES_MESSAGE, SAME_PASSWORD_MESSAGE } from '@odin/shared';
 import type {
   ChangeEmailRequest,
   ChangePasswordRequest,
@@ -16,8 +16,8 @@ import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
 const ALICE = aCurrentUser();
-const PASSWORD = 'correct horse';
-const NEW_PASSWORD = 'battery staple';
+const PASSWORD = 'Correct horse 1';
+const NEW_PASSWORD = 'Battery staple 2';
 
 const WRONG_PASSWORD = () =>
   apiError(400, 'VALIDATION_ERROR', 'Invalid request', {
@@ -304,6 +304,24 @@ describe('Account settings', () => {
       expect(field('Password', 'Confirm new password')).toHaveAccessibleDescription(
         "Passwords don't match",
       );
+      expect(bodies).toEqual([]);
+    });
+
+    test('refuses a weak new password, under a hint that gives the rules', async () => {
+      const bodies = serve<ChangePasswordRequest>('patch', '/me/password', () =>
+        HttpResponse.json(anAuthResponse()),
+      );
+      const user = await renderAccount();
+      expect(field('Password', 'New password')).toHaveAccessibleDescription(
+        `${PASSWORD_HINT}, different from your current one`,
+      );
+
+      await user.type(field('Password', 'Current password'), PASSWORD);
+      await user.type(field('Password', 'New password'), 'all lowercase 1');
+      await user.type(field('Password', 'Confirm new password'), 'all lowercase 1');
+      await user.click(button('Password', 'Change password'));
+
+      expect(field('Password', 'New password')).toHaveAccessibleDescription(PASSWORD_RULES_MESSAGE);
       expect(bodies).toEqual([]);
     });
 

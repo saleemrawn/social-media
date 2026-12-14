@@ -1,4 +1,4 @@
-import { validateNewPassword, validatePasswordConfirmation } from '@odin/shared';
+import { PASSWORD_HINT, validateNewPassword, validatePasswordConfirmation } from '@odin/shared';
 import type { ChangePasswordRequest } from '@odin/shared';
 import { setSession } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
@@ -56,7 +56,7 @@ export function PasswordForm() {
         label="New password"
         type="password"
         autoComplete="new-password"
-        hint="At least 8 characters, different from your current one"
+        hint={`${PASSWORD_HINT}, different from your current one`}
         {...form.fieldProps('newPassword')}
       />
       <TextField
