@@ -1,12 +1,14 @@
-import { Spinner } from '@/shared/ui';
+import { Mark } from '@/shared/ui';
 
-const SPINNER_SIZE = 32;
-
-/** Shown while the boot-time refresh decides whether the user is signed in. */
+/**
+ * Shown while the boot-time refresh decides whether the user is signed in: the mark plays its
+ * intro once (still under reduced motion), and screen readers hear "Loading".
+ */
 export function FullPageSpinner() {
   return (
-    <div className="flex min-h-dvh items-center justify-center text-zinc-500">
-      <Spinner size={SPINNER_SIZE} />
+    <div role="status" className="flex min-h-dvh items-center justify-center">
+      <Mark animate className="size-18 text-mark" />
+      <span className="sr-only">Loading</span>
     </div>
   );
 }
