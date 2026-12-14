@@ -15,8 +15,9 @@ async function openAppearance(page: Page): Promise<void> {
 
 const html = (page: Page) => page.locator('html');
 
-/** The light theme's body background (`bg-white`), as Chromium computes it. */
-const WHITE = 'rgb(255, 255, 255)';
+/** The body background (`bg-canvas`) as Chromium computes it: Ash in light, Raven in dark. */
+const ASH = 'rgb(236, 234, 242)';
+const RAVEN = 'rgb(22, 19, 42)';
 
 test('a chosen dark theme applies at once, survives a reload and stays after logging out', async ({
   page,
@@ -26,12 +27,12 @@ test('a chosen dark theme applies at once, survives a reload and stays after log
   await openAppearance(page);
   await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
   await expect(html(page)).not.toHaveClass(/\bdark\b/);
-  await expect(page.locator('body')).toHaveCSS('background-color', WHITE);
+  await expect(page.locator('body')).toHaveCSS('background-color', ASH);
 
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect(html(page)).toHaveClass(/\bdark\b/);
   // `dark:` styles follow the class, though the device still prefers light.
-  await expect(page.locator('body')).not.toHaveCSS('background-color', WHITE);
+  await expect(page.locator('body')).toHaveCSS('background-color', RAVEN);
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
