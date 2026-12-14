@@ -610,7 +610,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - `shared/realtime/`: `SocketProvider` (inside `AuthProvider`) holds one socket per access token: a new token reconnects and signing out closes it, with the error handling of section 8. `useSocketEvent(event, handler)` listens to a server event while connected, and `useSocketConnect(handler)` runs on every (re)connect. `usePostSubscription(ids)` keeps posts subscribed while a component is mounted, through one `PostSubscriptions` registry per provider (section 8), which outlives any one socket.
 - Hooks:
   - `usePaginatedList(fetcher)` handles cursor paging and loading/error states, keeping the first page's error so a page can tell a `403` or `404` apart. Its items are unique by id, `prepend` puts a post just published at the top, and `reload` starts again from the first page. The next page loads only when the user asks: a "View more" button below the list fetches one more page of 20 (the API default), shows a spinner and the list's "Loading more…" label while it loads, and is gone once there are no more pages. The first item of the batch it loads takes the focus (once per click, so a later reload leaves the focus alone), which also scrolls it into view. A failed first page shows "Try again" in place of the list, and a failed later page keeps the list and shows "Try again", which takes the focus, in place of the button.
-    - The list shell (the labelled region, its spinner, error, empty state and View more button) is the shared `PagedList` component, used for every paged list (feed, replies, profile tabs, follow lists, notifications, follow requests, blocked accounts). A user in a list is a `UserListItem` (avatar, name, lock for a private account, `@username`), one link to their profile.
+    - The list shell (the labelled region, its spinner, error, empty state and View more button) is the shared `PagedList` component, used for every paged list (feed, replies, profile tabs, follow lists, notifications, follow requests, blocked accounts). Its `layout` is `cards` (each item on its own card: posts and notifications) or `grouped` (one card with dividers: the lists of people). A user in a list is a `UserListItem` (avatar, name, lock for a private account, `@username`), one link to their profile.
   - `useResource(fetcher)` loads one resource (e.g. a thread) with the same `loading | ready | error` states, the error kept for the caller to inspect, and `retry`. Requests are aborted on unmount. It has no reset: a page that switches resources keys its content by the id, so it mounts afresh.
   - `usePostSubscription(ids)` subscribes the posts a component shows (section 8) while it is mounted.
 - Optimistic updates for like/unlike and follow/unfollow are handled by hand, with rollback on error.
@@ -663,10 +663,36 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
   - Theme: System (the default), Light or Dark, chosen in Settings → Appearance and kept per device in `localStorage` (`odin:theme`; System removes the key). System follows `prefers-color-scheme`, live. Tailwind's `dark:` variant follows a `dark` class on `<html>`, which a small inline script in `index.html` sets before first paint, so the wrong theme never flashes, and `shared/theme` keeps it up to date (including a choice made in another tab). Signed-out pages use the device's choice too. The root's `color-scheme` matches, so native controls and scrollbars follow.
   - Semantic HTML, labelled controls and visible focus states.
 
+### Brand
+
+The brand guide (Figma Make "Odin App Branding") is the source for colour, type, the mark and voice. In the product the brand stays quiet: Ash underneath, Snow cards for content, Feather only where you can act, and Mead for unread.
+
+- Palette: Feather `#3B30E6` (primary), Raven `#16132A` (text, dark surfaces), Ash `#ECEAF2` (background), Snow `#FAF9FC` (cards), Sheen `#9B93FF` (selection, links on dark), Mead `#F5B83D` (the eye: unread badges and dots only).
+- Components use semantic tokens from `index.css`, which `.dark` swaps, rather than a light and a `dark:` colour each:
+
+| Token                          | Light                           | Dark                            |
+| ------------------------------ | ------------------------------- | ------------------------------- |
+| `canvas` (page)                | Ash                             | Raven                           |
+| `surface` (cards, dialogs)     | Snow                            | Dusk `#221E3D`                  |
+| `ink` / `ink-muted`            | Raven / 70%                     | Snow / 68%                      |
+| `line` / `line-strong`         | Raven 10% / 25%                 | Snow 10% / 25%                  |
+| `accent` (links, focus, tabs)  | Feather                         | Sheen                           |
+| `mark` (the logo)              | Feather                         | Snow                            |
+| `primary` / `on-primary`       | Feather / Snow                  | Feather / Snow                  |
+| `highlight` / `on-highlight`   | Mead / Raven                    | Mead / Raven                    |
+| `danger`, `warning`, `success` | red-700, amber-700, emerald-700 | red-400, amber-400, emerald-400 |
+
+- Dusk is derived: the guide has no dark raised surface. Feather on Raven is too dark to read (2.4:1), so the dark accent is Sheen.
+- Type: Schibsted Grotesk (variable, self-hosted with `@fontsource-variable/schibsted-grotesk`) for everything. Page titles are extrabold with tight tracking, section titles bold.
+- The mark (two ravens around a Mead eye) and the lockup (the mark, then "odin") are `shared/ui` components, decorative where the page names Odin anyway. The sidebar shows the mark until `lg`, then the lockup; the mobile top bar and the signed-out pages show the lockup. The boot loader plays the mark's intro once (the ravens circle in, the eye opens), still under `prefers-reduced-motion`.
+- Layout: the column sits on the canvas. The composer, each post and notification, the profile header, settings sections and the signed-out form are rounded Snow cards; lists of people are one card with dividers. The focused post of a thread has an accent ring, an unread notification an accent tint and a Mead dot.
+- Icons: the favicon (SVG and ICO), Apple touch icon, PWA icons and `site.webmanifest` (theme Feather, background Ash) live in `apps/web/public`, from the guide's icon set.
+- Voice: plain words, no apologies. The empty feed says "Follow a few people to fill your feed."; a failure the client can't name says "That didn't work. Try again."
+
 ### Icons (Lucide)
 
 - Icons come from `lucide-react`, imported one by one (e.g. `import { Heart } from 'lucide-react'`) so unused icons are left out of the bundle.
-- Default size is 20px, with `strokeWidth` 1.5. Icons use `currentColor`, so Tailwind text colours style them.
+- Default size is 20px, with `strokeWidth` 1.8 (the weight of the brand's interface icons). Icons use `currentColor`, so Tailwind text colours style them.
   - These defaults are set once in a small `shared/ui/Icon.tsx` wrapper (or on each icon), not left to Lucide's built-in default of 2.
 - Icon-only buttons need an `aria-label`. Decorative icons get `aria-hidden="true"`.
 - Suggested mapping:
