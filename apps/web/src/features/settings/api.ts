@@ -58,3 +58,11 @@ export function cancelPendingEmail(): Promise<void> {
 export function changePassword(input: ChangePasswordRequest): Promise<AuthResponse> {
   return api.patch<AuthResponse>('/me/password', input, { holdsRefreshLock: true });
 }
+
+/**
+ * Makes the account private or public (spec 5.4). Going public accepts every pending follow
+ * request on the server, in the same transaction.
+ */
+export function updatePrivacy(isPrivate: boolean): Promise<Me> {
+  return api.patch<Me>('/me', { isPrivate } satisfies UpdateMeRequest);
+}

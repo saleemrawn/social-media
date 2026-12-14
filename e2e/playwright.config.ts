@@ -16,6 +16,8 @@ const isCI = Boolean(process.env.CI);
 const SERVER_START_TIMEOUT_MS = 120_000;
 /** The E2E API's login limit (`RATE_LIMIT_LOGIN`, as `<requests>/<window>`). */
 const E2E_LOGIN_RATE_LIMIT = '50/15m';
+/** The E2E API's refresh limit (`RATE_LIMIT_REFRESH`): every page load refreshes once. */
+const E2E_REFRESH_RATE_LIMIT = '300/15m';
 
 /**
  * E2E against the dev servers (spec section 14), on their own ports and the seeded
@@ -50,8 +52,10 @@ export default defineConfig({
         SMTP_HOST: E2E_MAIL_HOST,
         SMTP_PORT: String(E2E_SMTP_PORT),
         // Specs log the seeded users in many times per run, far past the real 5 / 15 min per
-        // identifier (spec section 10). The API tests cover the real limit.
+        // identifier, and load more pages from one IP than the real 60 refreshes / 15 min
+        // (spec section 10). The API tests cover the real limits.
         RATE_LIMIT_LOGIN: E2E_LOGIN_RATE_LIMIT,
+        RATE_LIMIT_REFRESH: E2E_REFRESH_RATE_LIMIT,
       },
       reuseExistingServer: !isCI,
       timeout: SERVER_START_TIMEOUT_MS,

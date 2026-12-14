@@ -1,5 +1,6 @@
 import type { UserSummary } from '@odin/shared';
 import { Button, UserListItem } from '@/shared/ui';
+import { focusOnMount } from '@/shared/utils/focusOnMount';
 import { useFollowRequest } from '../hooks/useFollowRequest';
 import type { FollowRequestOutcome } from '../hooks/useFollowRequest';
 
@@ -8,11 +9,6 @@ const OUTCOME_TEXT: Readonly<Record<Exclude<FollowRequestOutcome, 'pending'>, st
   rejected: 'Removed',
   withdrawn: 'No longer pending',
 };
-
-/** A stable ref callback, so the status takes the focus once, when it appears. */
-function focusOnMount(element: HTMLElement | null): void {
-  element?.focus();
-}
 
 export interface FollowRequestItemProps {
   user: UserSummary;
