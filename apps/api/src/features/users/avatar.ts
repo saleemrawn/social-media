@@ -10,13 +10,13 @@ import { AppError } from '../../core/errors.js';
 
 const AVATAR_SIZE_PX = 400;
 /** Stored paths are relative to UPLOAD_DIR, so `avatars/…` is served as `/uploads/avatars/…`. */
-const AVATAR_DIR = 'avatars';
+export const AVATAR_DIR = 'avatars';
 const ACCEPTED_FORMATS: ReadonlySet<string> = new Set(['jpeg', 'png', 'webp']);
 /** Guards against decompression bombs: a small file can still declare a huge canvas. */
 const MAX_INPUT_PIXELS = 50_000_000;
 const FILE_SUFFIX_BYTES = 8;
 
-const avatarsDir = (): string => join(config.uploadDir, AVATAR_DIR);
+export const avatarsDir = (): string => join(config.uploadDir, AVATAR_DIR);
 
 /** 400 VALIDATION_ERROR on the `avatar` field, the shape `validate` uses for other fields. */
 export function invalidAvatar(message: string): AppError {

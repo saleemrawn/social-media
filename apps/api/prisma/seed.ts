@@ -1,12 +1,14 @@
 /**
  * Reproducible dev / E2E dataset (spec section 4). Re-runnable: it empties every table first.
  * Every seeded account is verified and uses one password: `SEED_PASSWORD`, else the default below.
+ * A user whose display name has a photo in `seed/avatars/` gets it as their avatar.
  */
 import { faker } from '@faker-js/faker';
 import { validatePassword } from '@odin/shared';
 import bcrypt from 'bcrypt';
 import { config } from '../src/core/config.js';
 import { prisma } from '../src/core/db.js';
+import { withSeedAvatars } from './seed/avatars.js';
 import { buildGraph } from './seed/graph.js';
 import { buildNotifications } from './seed/notifications.js';
 import { buildPosts } from './seed/posts.js';
@@ -57,15 +59,17 @@ async function main(): Promise<void> {
   faker.setDefaultRefDate(startOfUtcDay());
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  const users = buildUsers(
-    {
-      fixedUsernames: FIXED_USERNAMES,
-      randomUserCount: RANDOM_USER_COUNT,
-      privateRatio: PRIVATE_USER_RATIO,
-      deactivatedCount: DEACTIVATED_USER_COUNT,
-      historyDays: HISTORY_DAYS,
-    },
-    passwordHash,
+  const users = await withSeedAvatars(
+    buildUsers(
+      {
+        fixedUsernames: FIXED_USERNAMES,
+        randomUserCount: RANDOM_USER_COUNT,
+        privateRatio: PRIVATE_USER_RATIO,
+        deactivatedCount: DEACTIVATED_USER_COUNT,
+        historyDays: HISTORY_DAYS,
+      },
+      passwordHash,
+    ),
   );
   const graph = buildGraph(users, {
     fixedUsernames: FIXED_USERNAMES,
@@ -105,6 +109,11 @@ async function main(): Promise<void> {
     `Seeded ${users.length} users, ${posts.length} posts, ${likes.length} likes, ` +
       `${graph.follows.length} follows, ${graph.followRequests.length} follow requests, ` +
       `${graph.blocks.length} blocks, ${notifications.length} notifications.`,
+  );
+  const withoutAvatar = users.filter((user) => !user.avatarPath).map((user) => user.username);
+  console.log(
+    `${users.length - withoutAvatar.length} users have an avatar` +
+      (withoutAvatar.length > 0 ? `; no photo for ${withoutAvatar.join(', ')}.` : '.'),
   );
   console.log(`Every account's password is "${password}" (try ${FIXED_USERNAMES.join(', ')}).`);
 }
