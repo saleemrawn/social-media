@@ -3,6 +3,21 @@ import { codePointLength } from './text.js';
 export const PASSWORD_MIN_LENGTH = 8;
 /** bcrypt ignores input past 72 bytes, so longer passwords are rejected outright. */
 export const PASSWORD_MAX_BYTES = 72;
+/**
+ * A password needs one character of each class (the defaults of validator.js's
+ * `isStrongPassword`), in Unicode terms: a symbol is anything but a letter or a digit.
+ */
+const PASSWORD_CHARACTER_CLASSES: readonly RegExp[] = [
+  /\p{Ll}/u,
+  /\p{Lu}/u,
+  /\p{Nd}/u,
+  /[^\p{L}\p{N}]/u,
+];
+export const PASSWORD_RULES_MESSAGE =
+  'Password must include an uppercase letter, a lowercase letter, a number and a symbol';
+/** The hint under every field that sets a password. */
+export const PASSWORD_HINT =
+  'At least 8 characters, with upper and lower case letters, a number and a symbol';
 export const EMAIL_MAX_LENGTH = 254;
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -18,6 +33,9 @@ export function validatePassword(value: string): string | null {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
   }
   if (passwordByteLength(value) > PASSWORD_MAX_BYTES) return 'Password is too long';
+  if (!PASSWORD_CHARACTER_CLASSES.every((pattern) => pattern.test(value))) {
+    return PASSWORD_RULES_MESSAGE;
+  }
   return null;
 }
 

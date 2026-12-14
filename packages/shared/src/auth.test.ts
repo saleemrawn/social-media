@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   EMAIL_MAX_LENGTH,
   PASSWORD_MAX_BYTES,
+  PASSWORD_RULES_MESSAGE,
   SAME_PASSWORD_MESSAGE,
   normalizeEmail,
   passwordByteLength,
@@ -12,8 +13,8 @@ import {
 } from './auth.js';
 
 describe('validatePassword', () => {
-  test('accepts 8 characters', () => {
-    expect(validatePassword('abcdefgh')).toBeNull();
+  test('accepts 8 characters with a lowercase and an uppercase letter, a digit and a symbol', () => {
+    expect(validatePassword('Abcdef1!')).toBeNull();
   });
 
   test('rejects an empty password', () => {
@@ -21,11 +22,32 @@ describe('validatePassword', () => {
   });
 
   test('rejects fewer than 8 characters', () => {
-    expect(validatePassword('abcdefg')).toMatch(/at least 8 characters/);
+    expect(validatePassword('Abcde1!')).toMatch(/at least 8 characters/);
   });
 
   test('accepts exactly 72 bytes', () => {
-    expect(validatePassword('a'.repeat(PASSWORD_MAX_BYTES))).toBeNull();
+    expect(validatePassword('Aa1!'.repeat(PASSWORD_MAX_BYTES / 4))).toBeNull();
+  });
+
+  test.each([
+    ['a lowercase letter', 'ABCDEF1!'],
+    ['an uppercase letter', 'abcdef1!'],
+    ['a digit', 'Abcdefg!'],
+    ['a symbol', 'Abcdefg1'],
+  ])('rejects a password without %s', (_missing, password) => {
+    expect(validatePassword(password)).toBe(PASSWORD_RULES_MESSAGE);
+  });
+
+  test('counts a space as a symbol', () => {
+    expect(validatePassword('Correct horse 1')).toBeNull();
+  });
+
+  test('accepts letters and digits outside ASCII', () => {
+    expect(validatePassword('Écrire١٢٣?')).toBeNull();
+  });
+
+  test('reports a short password before a missing character class', () => {
+    expect(validatePassword('abc')).toMatch(/at least 8 characters/);
   });
 
   test('rejects more than 72 bytes, measuring UTF-8 bytes rather than characters', () => {
@@ -38,15 +60,16 @@ describe('validatePassword', () => {
 
 describe('validateNewPassword', () => {
   test('accepts a valid password that differs from the current one', () => {
-    expect(validateNewPassword('new-password', 'old-password')).toBeNull();
+    expect(validateNewPassword('New-password1', 'Old-password1')).toBeNull();
   });
 
   test('applies the normal password rules first', () => {
-    expect(validateNewPassword('short', 'old-password')).toMatch(/at least 8 characters/);
+    expect(validateNewPassword('short', 'Old-password1')).toMatch(/at least 8 characters/);
+    expect(validateNewPassword('weak-password', 'weak-password')).toBe(PASSWORD_RULES_MESSAGE);
   });
 
   test('rejects the current password', () => {
-    expect(validateNewPassword('same-password', 'same-password')).toBe(SAME_PASSWORD_MESSAGE);
+    expect(validateNewPassword('Same-password1', 'Same-password1')).toBe(SAME_PASSWORD_MESSAGE);
   });
 });
 
