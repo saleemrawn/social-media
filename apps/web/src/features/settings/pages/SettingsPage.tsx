@@ -3,21 +3,24 @@ import type { ComponentType } from 'react';
 import { Tabs } from '@/shared/ui';
 import type { TabItem } from '@/shared/ui';
 import { AccountSettings } from '../components/AccountSettings';
+import { AppearanceSettings } from '../components/AppearanceSettings';
 import { PrivacySettings } from '../components/PrivacySettings';
 import { ProfileSettings } from '../components/ProfileSettings';
 
-type SettingsTab = 'profile' | 'account' | 'privacy';
+type SettingsTab = 'profile' | 'account' | 'privacy' | 'appearance';
 
 const TABS: readonly TabItem<SettingsTab>[] = Object.freeze([
   { value: 'profile', label: 'Profile' },
   { value: 'account', label: 'Account' },
   { value: 'privacy', label: 'Privacy' },
+  { value: 'appearance', label: 'Appearance' },
 ]);
 
 const PANELS: Readonly<Record<SettingsTab, ComponentType>> = {
   profile: ProfileSettings,
   account: AccountSettings,
   privacy: PrivacySettings,
+  appearance: AppearanceSettings,
 };
 
 /** `/settings` (spec 5.8, section 11): the account's settings, one tab per area. */

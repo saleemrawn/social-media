@@ -5,6 +5,7 @@ import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
 import { resetSockets } from './fakeSocket';
 import { installIntersectionObserver, resetIntersectionObservers } from './intersectionObserver';
+import { installMatchMedia, resetMatchMedia } from './matchMedia';
 import { sendFormDataAsMultipartText } from './multipart';
 import { server } from './server';
 
@@ -15,6 +16,7 @@ vi.mock('@/shared/realtime/socket', async () => {
 });
 
 installIntersectionObserver();
+installMatchMedia();
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
@@ -29,6 +31,11 @@ afterEach(() => {
   resetClientState();
   resetSockets();
   resetIntersectionObservers();
+  resetMatchMedia();
+  // The theme lives on <html> and in localStorage, outside what `cleanup` unmounts.
+  localStorage.clear();
+  document.documentElement.classList.remove('dark');
+  document.documentElement.style.removeProperty('color-scheme');
 });
 
 afterAll(() => {

@@ -77,10 +77,7 @@ describe('SettingsPage', () => {
     expect(bioField()).toHaveValue('Curious about everything.');
   });
 
-  test('has Profile, Account and Privacy tabs, reachable with the arrow keys', async () => {
-    server.use(
-      http.get('/api/me/blocks', () => HttpResponse.json({ items: [], nextCursor: null })),
-    );
+  test('has Profile, Account, Privacy and Appearance tabs, reachable with the arrow keys', async () => {
     await renderSettings();
     const user = userEvent.setup();
 
@@ -88,12 +85,16 @@ describe('SettingsPage', () => {
       'Profile',
       'Account',
       'Privacy',
+      'Appearance',
     ]);
     screen.getByRole('tab', { name: 'Profile' }).focus();
     await user.keyboard('{ArrowLeft}');
 
-    expect(screen.getByRole('tab', { name: 'Privacy' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('switch', { name: 'Private account' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
   });
 
   test('offers Try again when the profile fails to load', async () => {

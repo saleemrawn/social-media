@@ -5,6 +5,7 @@ export { Icon, ICON_SIZE, ICON_STROKE_WIDTH, type IconProps } from './Icon';
 export { InfiniteList, type InfiniteListMessages, type InfiniteListProps } from './InfiniteList';
 export { Modal, type ModalProps } from './Modal';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
+export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup';
 export { Spinner, type SpinnerProps } from './Spinner';
 export { Switch, type SwitchProps } from './Switch';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';

@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 
-/* Dark mode follows prefers-color-scheme (Tailwind's default `dark:` variant, spec section 11). */
+/*
+ * `dark:` follows the `dark` class on <html> (spec section 11), set before first paint by the
+ * script in index.html and then by `shared/theme`, rather than prefers-color-scheme directly.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   body {
     @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
