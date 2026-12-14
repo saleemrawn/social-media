@@ -188,7 +188,7 @@ Counts (likes, replies, followers, following) are computed with Prisma `_count`.
 - **Users:**
   - usernames come from `faker.internet.username()`, normalised to the username rules (lowercase, `[a-z0-9_]`, 3–15 chars, not reserved) and de-duplicated;
   - emails come from `faker.internet.email()` (lowercased and unique), display names from `faker.person.fullName()`, and bios from `faker.person.bio()` (truncated to 160 chars);
-  - every seeded user is verified (5.10) and shares one documented dev password, `password123`, which is hashed once and reused;
+  - every seeded user is verified (5.10) and shares one documented dev password, `password123`, which is hashed once and reused. It predates the composition rule (section 12), which only applies when a password is set, so it still signs in;
   - about 10% of users are private, a few are deactivated, and nobody has an avatar (the initials fallback is used).
 - **Posts:**
   - content comes from `faker.lorem` sentences, trimmed to 280 code points;
@@ -277,13 +277,13 @@ A user can like any post visible to them, once per post. They can unlike. The po
 - **Current password:** username, email and password changes and deactivation all ask for it. A wrong one gives `400 VALIDATION_ERROR` on the `currentPassword` field, never a `401`, which the client would take for an expired session.
 - **Username change:** requires the current password; the new name follows the registration rules and must be unique (a deactivated account's name stays taken), else `409 CONFLICT` on `username`. The old name is freed immediately. Sending the current name changes nothing.
 - **Email change:** requires the current password. The new address takes effect only once it is verified (5.10).
-- **Password change:** requires the current password; the new one follows the normal password rules (8 characters to 72 bytes) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. Once it commits, the user's open sockets are disconnected (section 8), the caller's included; the client reconnects with the new access token. It also invalidates any outstanding reset tokens (5.9).
+- **Password change:** requires the current password; the new one follows the normal password rules (section 12) and must differ from the current one. The refresh cookie never reaches `/me`, so the API can't single out the caller's own session: it revokes every refresh token and starts a new session for the caller, returned like a login. Once it commits, the user's open sockets are disconnected (section 8), the caller's included; the client reconnects with the new access token. It also invalidates any outstanding reset tokens (5.9).
 - **Blocked users:** a list with unblock buttons.
 - **Deactivate (soft delete):** requires the current password. It sets `deactivatedAt`, revokes all refresh tokens and returns `204`. Once it commits, the user's open sockets are disconnected (section 8), and their access token gets `401` from then on. The user and all their content disappear (as in 5.1) and their username stays reserved. Nothing is ever purged. The refresh cookie can't be cleared from `/me` (its path is `/api/auth`), but it no longer works, so the client's next refresh gets a `401` and clears it.
 - **Reactivation:** a deactivated account can only be restored through the reactivation form or a password reset (5.9), never through a normal login.
   - Logging in to a deactivated account with correct credentials does not sign the user in. It returns `403` with code `ACCOUNT_DEACTIVATED`, and the client redirects to `/reactivate`. With wrong credentials, the usual `401` is returned, so the response doesn't reveal whether the account is deactivated.
   - The `/reactivate` page asks for the **email address**, the **current password**, and a **new password** with a confirmation field. If the user logged in with their email, it is prefilled.
-  - Rules for the new password: the normal password rules (8 characters to 72 bytes), it must differ from the current password, and both entries must match (the match is checked on the client only).
+  - Rules for the new password: the normal password rules (section 12), it must differ from the current password, and both entries must match (the match is checked on the client only).
   - Submitting calls `POST /auth/reactivate`. In one transaction, the API:
     1. verifies that the email and current password belong to a deactivated account;
     2. sets the new password hash;
@@ -317,7 +317,7 @@ A user who has forgotten their password gets a single-use reset link by email.
 4. **Reset page:**
    - `/reset-password` reads the token and then removes it from the address bar (a `replace` navigation, which is `history.replaceState` under the browser router). The page keeps the token in state.
    - Without a token, or after `400 INVALID_RESET_TOKEN`, the page says the link is invalid or has expired and links to `/forgot-password` for a new one.
-   - It shows **new password** and **confirm password** fields. The match is checked on the client; the normal password rules apply (8 characters to 72 bytes).
+   - It shows **new password** and **confirm password** fields. The match is checked on the client; the normal password rules apply (section 12).
    - The page is served with `Referrer-Policy: no-referrer` (the helmet default), so the token doesn't leak to other sites. `index.html` also sets `<meta name="referrer" content="no-referrer">`, which covers the dev server too.
 5. **`POST /auth/reset-password { token, newPassword }`:** `newPassword` follows the normal password rules only; it needn't differ from the current one, which the user has forgotten. The API:
    1. looks up the token by hash;
@@ -713,6 +713,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 ## 12. Security notes
 
 - Passwords are hashed with bcrypt (cost 12). Because bcrypt only uses the first 72 bytes of input, passwords are capped at 72 bytes (minimum 8 characters), and both the API validator and the shared form check enforce this. Login timing is equalized for unknown users by comparing against a dummy hash.
+- **Normal password rules:** 8 characters to 72 bytes, with at least one lowercase letter, one uppercase letter, one digit and one symbol (the defaults of validator.js's `isStrongPassword`). The classes are Unicode-aware: a symbol is any character that isn't a letter or a digit, a space included. They apply wherever a password is set (registration, password change, reactivation, reset), through the shared `validatePassword` that both the API and the web forms run; login only checks presence, so an older password keeps working. A weak password is `400 VALIDATION_ERROR` on its field.
 - Password reset (5.9):
   - The request endpoint gives the same response whether or not an account matches.
   - Tokens are random, stored only as hashes, single-use and expire after 30 minutes.
