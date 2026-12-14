@@ -1,12 +1,13 @@
 import { EmailForm } from './EmailForm';
 import { CurrentEmail } from './CurrentEmail';
+import { DeactivateForm } from './DeactivateForm';
 import { PasswordForm } from './PasswordForm';
 import { SettingsSection } from './SettingsSection';
 import { UsernameForm } from './UsernameForm';
 
 /**
- * The Account tab (spec 5.8): username, email and password, each asking for the current
- * password. Everything shown comes from the session's user, which each save updates.
+ * The Account tab (spec 5.8): username, email and password, then deactivation, each asking for
+ * the current password. Everything shown comes from the session's user, which each save updates.
  */
 export function AccountSettings() {
   return (
@@ -20,6 +21,9 @@ export function AccountSettings() {
       </SettingsSection>
       <SettingsSection title="Password">
         <PasswordForm />
+      </SettingsSection>
+      <SettingsSection title="Deactivate">
+        <DeactivateForm />
       </SettingsSection>
     </div>
   );

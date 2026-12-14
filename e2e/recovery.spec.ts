@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { DeactivateRequest } from '@odin/shared';
 import { logInWith, logOut, registerAccount } from './accounts';
 import { latestLinkTo } from './mailpit';
 
@@ -25,15 +24,22 @@ test('flow 6: a deactivated account logs in, is sent to /reactivate and comes ba
   request,
 }) => {
   const account = await registerAccount(request);
-  // Settings → Deactivate arrives in B16; until then the API deactivates the account.
-  const deactivate: DeactivateRequest = { currentPassword: account.password };
-  const deactivated = await request.post('/api/me/deactivate', {
-    data: deactivate,
-    headers: { Authorization: `Bearer ${account.accessToken}` },
-  });
-  expect(deactivated.status()).toBe(204);
-
   await page.goto('/login');
+  await logInWith(page, account.email, account.password);
+  await expect(homeHeading(page)).toBeVisible();
+
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Account' }).click();
+  const deactivate = page.getByRole('form', { name: 'Deactivate' });
+  await deactivate.getByLabel('Current password', { exact: true }).fill(account.password);
+  await deactivate.getByRole('button', { name: 'Deactivate account' }).click();
+  await page
+    .getByRole('dialog', { name: 'Deactivate your account?' })
+    .getByRole('button', { name: 'Deactivate' })
+    .click();
+  await expect(loginHeading(page)).toBeVisible();
+  await expect(page.getByText('Account deactivated')).toBeVisible();
+
   await logInWith(page, account.email, account.password);
 
   await expect(page).toHaveURL(/\/reactivate$/);
@@ -42,8 +48,11 @@ test('flow 6: a deactivated account logs in, is sent to /reactivate and comes ba
   await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel('Confirm new password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Reactivate account' }).click();
-  await expect(homeHeading(page)).toBeVisible();
+  // Signing in again returns to the page the session ended on.
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await expect(homeHeading(page)).toBeVisible();
   await logOut(page);
   await expectOnlyNewPasswordWorks(page, account.email, account.password);
 });

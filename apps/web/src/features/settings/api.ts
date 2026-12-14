@@ -5,6 +5,7 @@ import type {
   ChangePasswordRequest,
   ChangeUsernameRequest,
   CurrentUser,
+  DeactivateRequest,
   EmailStatus,
   Me,
   UpdateMeRequest,
@@ -65,4 +66,12 @@ export function changePassword(input: ChangePasswordRequest): Promise<AuthRespon
  */
 export function updatePrivacy(isPrivate: boolean): Promise<Me> {
   return api.patch<Me>('/me', { isPrivate } satisfies UpdateMeRequest);
+}
+
+/**
+ * Deactivates the account (spec 5.8): every refresh token is revoked and open sockets are closed,
+ * so the caller signs this tab out once it answers `204`.
+ */
+export function deactivateAccount(input: DeactivateRequest): Promise<void> {
+  return api.post<undefined>('/me/deactivate', input);
 }

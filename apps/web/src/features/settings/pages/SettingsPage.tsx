@@ -6,7 +6,6 @@ import { AccountSettings } from '../components/AccountSettings';
 import { PrivacySettings } from '../components/PrivacySettings';
 import { ProfileSettings } from '../components/ProfileSettings';
 
-/** B16 adds Deactivate. */
 type SettingsTab = 'profile' | 'account' | 'privacy';
 
 const TABS: readonly TabItem<SettingsTab>[] = Object.freeze([
