@@ -3,7 +3,7 @@ import { NavLink, useParams } from 'react-router';
 import type { UserSummary } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, InfiniteList, PageHeader, UserListItem } from '@/shared/ui';
+import { EmptyState, PagedList, PageHeader, UserListItem } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { fetchFollowList } from '../api';
 import type { FollowListKind } from '../api';
@@ -79,7 +79,7 @@ function FollowList({ username, kind }: FollowListProps) {
     );
   }
   return (
-    <InfiniteList<UserSummary>
+    <PagedList<UserSummary>
       list={list}
       label={copy.title}
       renderItem={(user) => <UserListItem user={user} />}

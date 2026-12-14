@@ -1,11 +1,11 @@
 import type { UserSummary } from '@odin/shared';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, InfiniteList } from '@/shared/ui';
-import type { InfiniteListMessages } from '@/shared/ui';
+import { EmptyState, PagedList } from '@/shared/ui';
+import type { PagedListMessages } from '@/shared/ui';
 import { fetchBlockedUsers } from '../api';
 import { BlockedUserItem } from './BlockedUserItem';
 
-const MESSAGES: InfiniteListMessages = {
+const MESSAGES: PagedListMessages = {
   loading: 'Loading blocked accounts',
   loadingMore: 'Loading more blocked accounts',
   error: "Couldn't load your blocked accounts.",
@@ -17,7 +17,7 @@ export function BlockedUserList() {
   const blocked = usePaginatedList(fetchBlockedUsers);
 
   return (
-    <InfiniteList<UserSummary>
+    <PagedList<UserSummary>
       list={blocked}
       label="Blocked accounts"
       renderItem={(user) => <BlockedUserItem user={user} />}

@@ -4,14 +4,14 @@ import type { PostDTO, ThreadPost } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
-import { Button, EmptyState, InfiniteList, PageHeader, Spinner } from '@/shared/ui';
-import type { InfiniteListMessages } from '@/shared/ui';
+import { Button, EmptyState, PagedList, PageHeader, Spinner } from '@/shared/ui';
+import type { PagedListMessages } from '@/shared/ui';
 import { fetchReplies, fetchThread } from '../api';
 import { Composer } from '../components/Composer';
 import { PostCard } from '../components/PostCard';
 import { ThreadPostCard } from '../components/ThreadPostCard';
 
-const REPLIES_MESSAGES: InfiniteListMessages = {
+const REPLIES_MESSAGES: PagedListMessages = {
   loading: 'Loading replies',
   loadingMore: 'Loading more replies',
   error: "Couldn't load the replies.",
@@ -111,7 +111,7 @@ function Thread({ postId }: { postId: string }) {
           onPosted={handleReplied}
         />
       )}
-      <InfiniteList<ThreadPost>
+      <PagedList<ThreadPost>
         list={replies}
         label="Replies"
         renderItem={(reply) => <ThreadPostCard post={reply} />}

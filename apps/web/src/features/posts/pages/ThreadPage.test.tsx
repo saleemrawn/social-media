@@ -10,7 +10,6 @@ import type {
   ThreadResponse,
 } from '@odin/shared';
 import { aCurrentUser, anUnavailablePost, aPost, aTombstone } from '@/test/fixtures';
-import { intersectAll } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -175,13 +174,13 @@ describe('ThreadPage', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  test('loads more replies as the end of the list comes into view', async () => {
+  test('loads more replies when View more is clicked', async () => {
     serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
     serveReplies({ p2: { '': page([REPLY], 'next'), next: page([SECOND_REPLY]) } });
     await renderThread();
     await within(await findReplies()).findByText('First reply');
 
-    intersectAll();
+    await userEvent.click(within(replies()).getByRole('button', { name: 'View more' }));
 
     expect(await within(replies()).findByText('Second reply')).toBeInTheDocument();
   });
@@ -192,7 +191,7 @@ describe('ThreadPage', () => {
     await renderThread();
     await within(await findReplies()).findByText('First reply');
 
-    intersectAll();
+    await userEvent.click(within(replies()).getByRole('button', { name: 'View more' }));
     await within(replies()).findByText("Couldn't load more replies.");
     serveReplies({ p2: { '': page([REPLY], 'broken'), broken: page([SECOND_REPLY]) } });
     await userEvent.click(within(replies()).getByRole('button', { name: 'Try again' }));

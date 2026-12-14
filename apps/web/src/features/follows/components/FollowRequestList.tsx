@@ -1,11 +1,11 @@
 import type { UserSummary } from '@odin/shared';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, InfiniteList } from '@/shared/ui';
-import type { InfiniteListMessages } from '@/shared/ui';
+import { EmptyState, PagedList } from '@/shared/ui';
+import type { PagedListMessages } from '@/shared/ui';
 import { fetchFollowRequests } from '../api';
 import { FollowRequestItem } from './FollowRequestItem';
 
-const MESSAGES: InfiniteListMessages = {
+const MESSAGES: PagedListMessages = {
   loading: 'Loading follow requests',
   loadingMore: 'Loading more requests',
   error: "Couldn't load your follow requests.",
@@ -22,7 +22,7 @@ export function FollowRequestList({ onSettled }: FollowRequestListProps) {
   const requests = usePaginatedList(fetchFollowRequests);
 
   return (
-    <InfiniteList<UserSummary>
+    <PagedList<UserSummary>
       list={requests}
       label="Follow requests"
       renderItem={(user) => <FollowRequestItem user={user} onSettled={onSettled} />}

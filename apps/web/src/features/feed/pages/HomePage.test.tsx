@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest';
 import type { Paginated, PostDTO } from '@odin/shared';
 import { serverConnect, serverPush, subscribedPostIds } from '@/test/fakeSocket';
 import { aCurrentUser, aPost } from '@/test/fixtures';
-import { intersectAll, observedElements } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -39,6 +38,7 @@ async function renderHome() {
 }
 
 const feed = () => screen.getByRole('region', { name: 'Feed' });
+const viewMore = () => within(feed()).getByRole('button', { name: 'View more' });
 const postTexts = () =>
   within(feed())
     .queryAllByRole('article')
@@ -132,7 +132,7 @@ describe('HomePage', () => {
     await waitFor(() => expect(postTexts()).toEqual(['Brand new post', 'First post']));
   });
 
-  test('loads the next page as the end of the list scrolls into view', async () => {
+  test('loads the next page each time View more is clicked, until there are no more', async () => {
     const cursors = serveFeed({
       '': feedPage([FIRST], 'c1'),
       c1: feedPage([SECOND], 'c2'),
@@ -140,14 +140,27 @@ describe('HomePage', () => {
     });
     await renderHome();
     await waitFor(() => expect(postTexts()).toEqual(['First post']));
+    expect(cursors).toEqual([null]);
 
-    intersectAll();
+    await userEvent.click(viewMore());
     await waitFor(() => expect(postTexts()).toEqual(['First post', 'Second post']));
-    intersectAll();
+    await userEvent.click(viewMore());
     await waitFor(() => expect(postTexts()).toEqual(['First post', 'Second post', 'Third post']));
 
     expect(cursors).toEqual([null, 'c1', 'c2']);
-    expect(observedElements()).toHaveLength(0);
+    expect(within(feed()).queryByRole('button', { name: 'View more' })).not.toBeInTheDocument();
+  });
+
+  test('moves the focus to the first post of the batch View more loads', async () => {
+    serveFeed({ '': feedPage([FIRST], 'c1'), c1: feedPage([SECOND, THIRD]) });
+    await renderHome();
+    await waitFor(() => expect(postTexts()).toEqual(['First post']));
+
+    await userEvent.click(viewMore());
+
+    await waitFor(() =>
+      expect(within(feed()).getByText('Second post').closest('li')).toHaveFocus(),
+    );
   });
 
   test('offers to try again when a later page fails', async () => {
@@ -165,10 +178,10 @@ describe('HomePage', () => {
     await renderHome();
     await waitFor(() => expect(postTexts()).toEqual(['First post']));
 
-    intersectAll();
+    await userEvent.click(viewMore());
     const retry = await within(feed()).findByRole('button', { name: 'Try again' });
     expect(within(feed()).getByText("Couldn't load more posts.")).toBeVisible();
-    expect(observedElements()).toHaveLength(0);
+    expect(within(feed()).queryByRole('button', { name: 'View more' })).not.toBeInTheDocument();
     await userEvent.click(retry);
 
     await waitFor(() => expect(postTexts()).toEqual(['First post', 'Second post']));

@@ -4,7 +4,6 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import type { Paginated, UserSummary } from '@odin/shared';
 import { aCurrentUser, aUserSummary } from '@/test/fixtures';
-import { intersectAll } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -80,7 +79,7 @@ describe('FollowListPage', () => {
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
   });
 
-  test('loads the next page as the end of the list comes into view', async () => {
+  test('loads the next page when View more is clicked', async () => {
     serveList('followers', {
       '': { items: [CAROL], nextCursor: 'c1' },
       c1: { items: [DAVE], nextCursor: null },
@@ -88,7 +87,7 @@ describe('FollowListPage', () => {
     await renderList('/bob/followers');
     await screen.findByText('Carol Danvers');
 
-    intersectAll();
+    await userEvent.click(screen.getByRole('button', { name: 'View more' }));
 
     expect(await screen.findByText('Dave Lister')).toBeInTheDocument();
   });

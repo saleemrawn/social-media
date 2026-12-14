@@ -4,8 +4,8 @@ import type { NotificationDTO } from '@odin/shared';
 import { FollowRequestList } from '@/features/follows';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useSocketEvent } from '@/shared/realtime';
-import { EmptyState, InfiniteList, Tabs } from '@/shared/ui';
-import type { InfiniteListMessages, TabItem } from '@/shared/ui';
+import { EmptyState, PagedList, Tabs } from '@/shared/ui';
+import type { PagedListMessages, TabItem } from '@/shared/ui';
 import { fetchNotifications } from '../api';
 import { NotificationItem } from '../components/NotificationItem';
 import { useMarkShownRead } from '../hooks/useMarkShownRead';
@@ -18,7 +18,7 @@ const TABS: readonly TabItem<NotificationsTab>[] = Object.freeze([
   { value: 'requests', label: 'Follow requests' },
 ]);
 
-const MESSAGES: InfiniteListMessages = {
+const MESSAGES: PagedListMessages = {
   loading: 'Loading notifications',
   loadingMore: 'Loading more notifications',
   error: "Couldn't load your notifications.",
@@ -34,7 +34,7 @@ function AllTab({ onReviewRequests }: { onReviewRequests: () => void }) {
   useMarkShownRead(notifications.items);
 
   return (
-    <InfiniteList<NotificationDTO>
+    <PagedList<NotificationDTO>
       list={notifications}
       label="Notifications"
       renderItem={(notification) => (

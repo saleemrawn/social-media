@@ -1,13 +1,13 @@
 import { useRef } from 'react';
 import { Composer, PostCard } from '@/features/posts';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, InfiniteList } from '@/shared/ui';
-import type { InfiniteListMessages } from '@/shared/ui';
+import { EmptyState, PagedList } from '@/shared/ui';
+import type { PagedListMessages } from '@/shared/ui';
 import { fetchFeed } from '../api';
 import { NewPostsBanner } from '../components/NewPostsBanner';
 import { useNewPosts } from '../hooks/useNewPosts';
 
-const FEED_MESSAGES: InfiniteListMessages = {
+const FEED_MESSAGES: PagedListMessages = {
   loading: 'Loading feed',
   loadingMore: 'Loading more posts',
   error: "Couldn't load your feed.",
@@ -16,9 +16,9 @@ const FEED_MESSAGES: InfiniteListMessages = {
 
 /**
  * The home feed with the composer on top (spec 5.3, section 11): the viewer's own and their
- * followees' top-level posts, newest first. The next page loads as the end of the list nears
- * the viewport, and a post the viewer publishes appears at the top straight away. Posts that
- * followees publish meanwhile are counted in a banner, which loads the feed again from the top.
+ * followees' top-level posts, newest first. View more loads the next page, and a post the
+ * viewer publishes appears at the top straight away. Posts that followees publish meanwhile are
+ * counted in a banner, which loads the feed again from the top.
  */
 export function HomePage() {
   const feed = usePaginatedList(fetchFeed);
@@ -43,7 +43,7 @@ export function HomePage() {
       </h1>
       <Composer onPosted={feed.prepend} />
       <NewPostsBanner count={newPosts.count} onShow={showNewPosts} />
-      <InfiniteList
+      <PagedList
         list={feed}
         label="Feed"
         renderItem={(post) => <PostCard post={post} />}

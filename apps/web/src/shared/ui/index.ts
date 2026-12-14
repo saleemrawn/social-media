@@ -2,7 +2,7 @@ export { Avatar, type AvatarProps, type AvatarSize } from './Avatar';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Icon, ICON_SIZE, ICON_STROKE_WIDTH, type IconProps } from './Icon';
-export { InfiniteList, type InfiniteListMessages, type InfiniteListProps } from './InfiniteList';
+export { PagedList, type PagedListMessages, type PagedListProps } from './PagedList';
 export { Modal, type ModalProps } from './Modal';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup';

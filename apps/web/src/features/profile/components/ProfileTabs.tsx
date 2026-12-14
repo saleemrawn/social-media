@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import type { PostDTO } from '@odin/shared';
 import { PostCard, ThreadPostCard } from '@/features/posts';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
-import { EmptyState, InfiniteList, Tabs } from '@/shared/ui';
+import { EmptyState, PagedList, Tabs } from '@/shared/ui';
 import type { TabItem } from '@/shared/ui';
 import { fetchUserLikes, fetchUserPosts, fetchUserReplies } from '../api';
 import type { ReplyItem } from '../api';
@@ -28,7 +28,7 @@ function PostsTab({ username }: TabProps) {
     ),
   );
   return (
-    <InfiniteList<PostDTO>
+    <PagedList<PostDTO>
       list={posts}
       label="Posts"
       renderItem={(post) => <PostCard post={post} />}
@@ -63,7 +63,7 @@ function RepliesTab({ username }: TabProps) {
     ),
   );
   return (
-    <InfiniteList<ReplyItem>
+    <PagedList<ReplyItem>
       list={replies}
       label="Replies"
       renderItem={(reply) => <ReplyWithParent reply={reply} />}
@@ -86,7 +86,7 @@ function LikesTab({ username }: TabProps) {
     ),
   );
   return (
-    <InfiniteList<PostDTO>
+    <PagedList<PostDTO>
       list={likes}
       label="Likes"
       renderItem={(post) => <PostCard post={post} />}

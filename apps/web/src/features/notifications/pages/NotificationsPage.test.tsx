@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest';
 import type { MarkNotificationsReadRequest, NotificationDTO, Paginated } from '@odin/shared';
 import { serverConnect, serverPush } from '@/test/fakeSocket';
 import { aCurrentUser, aNotification, aPost, aUserSummary } from '@/test/fixtures';
-import { intersectAll } from '@/test/intersectionObserver';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -177,7 +176,7 @@ describe('NotificationsPage', () => {
     await renderPage();
     await waitFor(() => expect(bodies).toHaveLength(1));
 
-    intersectAll();
+    await userEvent.click(screen.getByRole('button', { name: 'View more' }));
 
     expect(await notification('Dave Lister followed you')).toBeInTheDocument();
     await waitFor(() => expect(bodies).toEqual([{ ids: ['n1'] }, { ids: ['n2'] }]));
@@ -192,7 +191,7 @@ describe('NotificationsPage', () => {
     await renderPage();
     await waitFor(() => expect(bodies).toHaveLength(1));
 
-    intersectAll();
+    await userEvent.click(screen.getByRole('button', { name: 'View more' }));
 
     await waitFor(() => expect(bodies).toEqual([{ ids: ['n1'] }, { ids: ['n1', 'n2'] }]));
     expect(screen.queryByText('Mark read failed')).not.toBeInTheDocument();

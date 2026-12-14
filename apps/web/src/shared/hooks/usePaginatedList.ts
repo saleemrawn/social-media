@@ -37,7 +37,7 @@ function appendUnique<T extends { id: string }>(current: readonly T[], next: rea
 
 /**
  * A cursor-paginated list (spec section 11): loads the first page on mount, then appends the
- * next page on `loadMore` (wire it to `useInfiniteScroll`). Requests in flight are aborted on
+ * next page on `loadMore` (`PagedList`'s View more button). Requests in flight are aborted on
  * unmount, so StrictMode's double mount and leaving the page are both safe. Items are unique
  * by id: `prepend` (a post just published) moves an existing copy to the top, and a later
  * page never adds one twice. `reload` starts over from the first page.

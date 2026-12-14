@@ -4,7 +4,6 @@ import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
 import { resetSockets } from './fakeSocket';
-import { installIntersectionObserver, resetIntersectionObservers } from './intersectionObserver';
 import { installMatchMedia, resetMatchMedia } from './matchMedia';
 import { sendFormDataAsMultipartText } from './multipart';
 import { server } from './server';
@@ -15,7 +14,6 @@ vi.mock('@/shared/realtime/socket', async () => {
   return { connectSocket: createFakeSocket };
 });
 
-installIntersectionObserver();
 installMatchMedia();
 
 beforeAll(() => {
@@ -30,7 +28,6 @@ afterEach(() => {
   setSession(null);
   resetClientState();
   resetSockets();
-  resetIntersectionObservers();
   resetMatchMedia();
   // The theme lives on <html> and in localStorage, outside what `cleanup` unmounts.
   localStorage.clear();
