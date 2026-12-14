@@ -184,7 +184,7 @@ Counts (likes, replies, followers, following) are computed with Prisma `_count`.
 `prisma/seed.ts` builds the dev and E2E dataset with [Faker](https://fakerjs.dev) (`@faker-js/faker`).
 
 - **Reproducible:** it calls `faker.seed(SEED)` with a fixed number, so every run produces the same dataset. It resets the tables first, so it can be re-run.
-- **Volumes** are named constants at the top of the file: for example, about 50 users with 0–15 top-level posts each, plus replies, likes and follows.
+- **Volumes** are named constants at the top of the file: for example, about 50 users with 0–7 top-level posts each, plus replies, likes and follows.
 - **Users:**
   - usernames come from `faker.internet.username()`, normalised to the username rules (lowercase, `[a-z0-9_]`, 3–15 chars, not reserved) and de-duplicated;
   - emails come from `faker.internet.email()` (lowercased and unique), display names from `faker.person.fullName()`, and bios from `faker.person.bio()` (truncated to 160 chars);
@@ -192,7 +192,7 @@ Counts (likes, replies, followers, following) are computed with Prisma `_count`.
   - about 10% of users are private and a few are deactivated;
   - avatars come from the photos in `prisma/seed/avatars/`, one per seeded user, matched by display name (lowercased, spaces as `_`, `.png`: `Dr. Arthur Sauer` → `dr._arthur_sauer.png`). Each is processed like an upload (section 9) and saved as `uploads/avatars/{userId}-seed.webp`, a fixed name that a re-run overwrites. A user without a photo keeps the initials fallback, and the seed lists them.
 - **Posts:**
-  - content comes from `faker.lorem` sentences, trimmed to 280 code points;
+  - content comes from a hand-written bank of posts and replies about technology in `prisma/seed/content/`, one file per topic. Each top-level post is used once, and a reply comes from the topic of its thread, so threads stay on topic; once the bank runs out, no more are made. The seed refuses any entry that fails `validatePostContent` or appears twice;
   - replies form threads 1–3 levels deep, with `parentId` and `rootId` set correctly;
   - a few posts are edited, and a few are soft-deleted tombstones that have replies;
   - `createdAt` is spread over the past 90 days (`faker.date.recent`), so the feed and pagination have depth.
