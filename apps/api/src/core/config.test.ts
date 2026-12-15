@@ -158,11 +158,11 @@ describe('loadConfig', () => {
   describe('storage (spec section 9)', () => {
     const S3_ENV = Object.freeze({
       STORAGE_DRIVER: 's3',
-      S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
+      S3_ENDPOINT: 'https://project-ref.storage.supabase.co/storage/v1/s3',
       S3_BUCKET: 'odin-media',
       S3_ACCESS_KEY_ID: 'key-id',
       S3_SECRET_ACCESS_KEY: 'secret',
-      STORAGE_PUBLIC_URL: 'https://media.example.com/',
+      STORAGE_PUBLIC_URL: 'https://project-ref.supabase.co/storage/v1/object/public/odin-media/',
     });
 
     test('uses the local driver by default', () => {
@@ -174,13 +174,13 @@ describe('loadConfig', () => {
 
       expect(config.storage).toEqual({
         driver: 's3',
-        endpoint: 'https://account.r2.cloudflarestorage.com',
+        endpoint: 'https://project-ref.storage.supabase.co/storage/v1/s3',
         region: 'auto',
         bucket: 'odin-media',
         accessKeyId: 'key-id',
         secretAccessKey: 'secret',
         forcePathStyle: false,
-        publicUrl: 'https://media.example.com',
+        publicUrl: 'https://project-ref.supabase.co/storage/v1/object/public/odin-media',
       });
       expect(Object.isFrozen(config.storage)).toBe(true);
     });

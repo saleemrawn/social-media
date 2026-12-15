@@ -3,7 +3,8 @@ import { describe, expect, test, vi } from 'vitest';
 import { createS3Client, createS3Storage, type S3Sender } from './s3Storage.js';
 
 const BUCKET = 'odin-media';
-const PUBLIC_URL = 'https://media.example.com';
+/** Supabase serves a public bucket from a path, not from the root of a host. */
+const PUBLIC_URL = 'https://project-ref.supabase.co/storage/v1/object/public/odin-media';
 
 /** Records each command sent; `answer` decides what the bucket replies. */
 function fakeClient(answer: (command: unknown) => Promise<unknown> = () => Promise.resolve({})) {
@@ -77,7 +78,7 @@ describe('createS3Storage', () => {
     const { client } = fakeClient();
     const storage = createS3Storage({ client, bucket: BUCKET, publicUrl: PUBLIC_URL });
 
-    expect(storage.publicUrl('avatars/a.webp')).toBe('https://media.example.com/avatars/a.webp');
+    expect(storage.publicUrl('avatars/a.webp')).toBe(`${PUBLIC_URL}/avatars/a.webp`);
   });
 });
 
@@ -85,8 +86,8 @@ describe('createS3Client', () => {
   test('points an S3 client at the configured endpoint, region and credentials', async () => {
     const client = createS3Client({
       driver: 's3',
-      endpoint: 'https://account.r2.cloudflarestorage.com',
-      region: 'auto',
+      endpoint: 'https://project-ref.storage.supabase.co/storage/v1/s3',
+      region: 'eu-west-2',
       bucket: BUCKET,
       accessKeyId: 'key-id',
       secretAccessKey: 'secret',
@@ -96,11 +97,14 @@ describe('createS3Client', () => {
 
     expect(client).toBeInstanceOf(S3Client);
     expect(client.config.forcePathStyle).toBe(true);
-    expect(await client.config.region()).toBe('auto');
+    expect(await client.config.region()).toBe('eu-west-2');
     expect(await client.config.credentials()).toMatchObject({
       accessKeyId: 'key-id',
       secretAccessKey: 'secret',
     });
-    expect((await client.config.endpoint?.())?.hostname).toBe('account.r2.cloudflarestorage.com');
+    expect(await client.config.endpoint?.()).toMatchObject({
+      hostname: 'project-ref.storage.supabase.co',
+      path: '/storage/v1/s3',
+    });
   });
 });

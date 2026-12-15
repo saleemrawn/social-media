@@ -10,7 +10,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-    env: { NODE_ENV: 'test', UPLOAD_DIR: TEST_UPLOAD_DIR },
+    // The environment wins over apps/api/.env, so a bucket set there is never touched by a test.
+    env: { NODE_ENV: 'test', STORAGE_DRIVER: 'local', UPLOAD_DIR: TEST_UPLOAD_DIR },
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['./test/setup.ts'],
     // Every test file shares one database that is truncated between tests.

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { config } from '../config.js';
 import { newObjectKey } from './keys.js';
 import { deleteObjectsSafely, getStorage, setStorage, type ObjectStorage } from './storage.js';
 
@@ -26,6 +27,12 @@ describe('newObjectKey', () => {
 
     expect(key).toMatch(/^avatars\/user-1-[0-9a-f]{16}\.webp$/);
     expect(newObjectKey('avatars', 'user-1')).not.toBe(key);
+  });
+});
+
+describe('the test run', () => {
+  test('stores on local disk, whatever STORAGE_DRIVER apps/api/.env sets', () => {
+    expect(config.storage).toEqual({ driver: 'local' });
   });
 });
 

@@ -52,6 +52,8 @@ export default defineConfig({
         APP_URL: E2E_WEB_URL,
         SMTP_HOST: E2E_MAIL_HOST,
         SMTP_PORT: String(E2E_SMTP_PORT),
+        // Never the bucket apps/api/.env may name.
+        STORAGE_DRIVER: 'local',
         UPLOAD_DIR: E2E_UPLOAD_DIR,
         // Specs log the seeded users in many times per run, far past the real 5 / 15 min per
         // identifier, and load more pages from one IP than the real 60 refreshes / 15 min

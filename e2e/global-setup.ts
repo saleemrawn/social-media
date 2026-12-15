@@ -10,6 +10,7 @@ export default function globalSetup(): void {
     ...process.env,
     DATABASE_URL: e2eDatabaseUrl(),
     SEED_PASSWORD,
+    STORAGE_DRIVER: 'local',
     UPLOAD_DIR: E2E_UPLOAD_DIR,
   };
   const run = (args: string[]) =>
