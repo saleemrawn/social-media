@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 type NodeEnv = (typeof NODE_ENVS)[number];
+const STORAGE_DRIVERS = ['local', 's3'] as const;
+const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
 
 const MIN_JWT_SECRET_LENGTH = 32;
 const MS_PER_SECOND = 1000;
@@ -45,6 +47,9 @@ const DEFAULTS = Object.freeze({
   ACCESS_TOKEN_TTL: '15m',
   REFRESH_TOKEN_TTL_DAYS: '30',
   UPLOAD_DIR: './uploads',
+  STORAGE_DRIVER: 'local',
+  S3_REGION: 'auto',
+  S3_FORCE_PATH_STYLE: 'false',
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
   SMTP_SECURE: 'false',
@@ -68,6 +73,21 @@ const DEFAULTS = Object.freeze({
   RATE_LIMIT_GLOBAL: '300/15m',
 });
 
+/** Where uploaded images are stored (spec section 9). */
+export type StorageConfig =
+  | Readonly<{ driver: 'local' }>
+  | Readonly<{
+      driver: 's3';
+      endpoint: string;
+      region: string;
+      bucket: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      forcePathStyle: boolean;
+      /** The bucket's public base URL, without a trailing slash. */
+      publicUrl: string;
+    }>;
+
 export interface Config {
   readonly nodeEnv: NodeEnv;
   readonly isTest: boolean;
@@ -79,6 +99,7 @@ export interface Config {
   readonly accessTokenTtlSeconds: number;
   readonly refreshTokenTtlDays: number;
   readonly uploadDir: string;
+  readonly storage: StorageConfig;
   readonly smtp: Readonly<{
     host: string;
     port: number;
@@ -176,9 +197,19 @@ function createReader(env: Env) {
     return value as T;
   };
 
+  const httpUrl = (key: string): string => {
+    const value = required(key);
+    if (!value) return value;
+    if (!URL.canParse(value) || !HTTP_PROTOCOLS.has(new URL(value).protocol)) {
+      problems.push(`${key} must be an http(s) URL`);
+    }
+    return value.replace(/\/+$/, '');
+  };
+
   return {
     problems,
     required,
+    httpUrl,
     optional,
     positiveInt,
     nonNegativeInt,
@@ -187,6 +218,22 @@ function createReader(env: Env) {
     boolean,
     oneOf,
   };
+}
+
+/** The S3 settings are read, and required, only for the `s3` driver. */
+function readStorage(read: ReturnType<typeof createReader>): StorageConfig {
+  const driver = read.oneOf('STORAGE_DRIVER', STORAGE_DRIVERS);
+  if (driver !== 's3') return Object.freeze({ driver: 'local' });
+  return Object.freeze({
+    driver,
+    endpoint: read.httpUrl('S3_ENDPOINT'),
+    region: read.required('S3_REGION'),
+    bucket: read.required('S3_BUCKET'),
+    accessKeyId: read.required('S3_ACCESS_KEY_ID'),
+    secretAccessKey: read.required('S3_SECRET_ACCESS_KEY'),
+    forcePathStyle: read.boolean('S3_FORCE_PATH_STYLE'),
+    publicUrl: read.httpUrl('STORAGE_PUBLIC_URL'),
+  });
 }
 
 export function loadConfig(env: Env): Config {
@@ -211,6 +258,7 @@ export function loadConfig(env: Env): Config {
     accessTokenTtlSeconds: Math.floor(read.duration('ACCESS_TOKEN_TTL') / MS_PER_SECOND),
     refreshTokenTtlDays: read.positiveInt('REFRESH_TOKEN_TTL_DAYS'),
     uploadDir: resolve(read.required('UPLOAD_DIR')),
+    storage: readStorage(read),
     smtp: Object.freeze({
       host: read.required('SMTP_HOST'),
       port: read.positiveInt('SMTP_PORT'),

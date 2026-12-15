@@ -155,6 +155,74 @@ describe('loadConfig', () => {
     }
   });
 
+  describe('storage (spec section 9)', () => {
+    const S3_ENV = Object.freeze({
+      STORAGE_DRIVER: 's3',
+      S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
+      S3_BUCKET: 'odin-media',
+      S3_ACCESS_KEY_ID: 'key-id',
+      S3_SECRET_ACCESS_KEY: 'secret',
+      STORAGE_PUBLIC_URL: 'https://media.example.com/',
+    });
+
+    test('uses the local driver by default', () => {
+      expect(loadConfig(baseEnv()).storage).toEqual({ driver: 'local' });
+    });
+
+    test('reads the S3 settings, with the region and path style defaulted', () => {
+      const config = loadConfig(baseEnv(S3_ENV));
+
+      expect(config.storage).toEqual({
+        driver: 's3',
+        endpoint: 'https://account.r2.cloudflarestorage.com',
+        region: 'auto',
+        bucket: 'odin-media',
+        accessKeyId: 'key-id',
+        secretAccessKey: 'secret',
+        forcePathStyle: false,
+        publicUrl: 'https://media.example.com',
+      });
+      expect(Object.isFrozen(config.storage)).toBe(true);
+    });
+
+    test('takes an explicit region and path style', () => {
+      const config = loadConfig(
+        baseEnv({ ...S3_ENV, S3_REGION: 'eu-west-2', S3_FORCE_PATH_STYLE: 'true' }),
+      );
+
+      expect(config.storage).toMatchObject({ region: 'eu-west-2', forcePathStyle: true });
+    });
+
+    test('reports every missing S3 setting at once', () => {
+      const env = baseEnv({ STORAGE_DRIVER: 's3' });
+
+      expect(() => loadConfig(env)).toThrow(ConfigError);
+      try {
+        loadConfig(env);
+      } catch (error) {
+        const message = (error as Error).message;
+        for (const key of [
+          'S3_ENDPOINT',
+          'S3_BUCKET',
+          'S3_ACCESS_KEY_ID',
+          'S3_SECRET_ACCESS_KEY',
+          'STORAGE_PUBLIC_URL',
+        ]) {
+          expect(message).toContain(key);
+        }
+      }
+    });
+
+    test.each([
+      ['STORAGE_DRIVER', 'disk'],
+      ['S3_ENDPOINT', 'not a url'],
+      ['STORAGE_PUBLIC_URL', 'ftp://media.example.com'],
+      ['S3_FORCE_PATH_STYLE', 'yes'],
+    ])('rejects %s=%j', (key, value) => {
+      expect(() => loadConfig(baseEnv({ ...S3_ENV, [key]: value }))).toThrow(key);
+    });
+  });
+
   test('requires DATABASE_URL_TEST when running tests', () => {
     expect(() => loadConfig(baseEnv({ NODE_ENV: 'test', DATABASE_URL_TEST: undefined }))).toThrow(
       /DATABASE_URL_TEST/,

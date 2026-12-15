@@ -55,8 +55,9 @@ export function createApp(): Express {
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(passport.initialize());
 
-  // Public, unlike everything under /api, which needs auth (spec section 6).
-  serveLocalUploads(app);
+  // Public, unlike everything under /api, which needs auth (spec section 6). With the s3 driver
+  // the bucket serves the images itself.
+  if (config.storage.driver === 'local') serveLocalUploads(app);
 
   const api = express.Router();
   api.use(noStore);

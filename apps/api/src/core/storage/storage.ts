@@ -1,5 +1,6 @@
-import { config } from '../config.js';
+import { config, type StorageConfig } from '../config.js';
 import { createLocalStorage } from './localStorage.js';
+import { createS3Client, createS3Storage } from './s3Storage.js';
 
 /**
  * Where uploaded images live (spec section 9). Objects are named by a key such as
@@ -14,7 +15,17 @@ export interface ObjectStorage {
   publicUrl(key: string): string;
 }
 
-let storage: ObjectStorage = createLocalStorage(config.uploadDir);
+/** The driver `STORAGE_DRIVER` picks: local disk, or an S3-compatible bucket (spec section 9). */
+function createStorage(settings: StorageConfig): ObjectStorage {
+  if (settings.driver === 'local') return createLocalStorage(config.uploadDir);
+  return createS3Storage({
+    client: createS3Client(settings),
+    bucket: settings.bucket,
+    publicUrl: settings.publicUrl,
+  });
+}
+
+let storage: ObjectStorage = createStorage(config.storage);
 
 export function getStorage(): ObjectStorage {
   return storage;
