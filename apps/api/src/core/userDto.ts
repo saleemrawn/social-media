@@ -1,9 +1,7 @@
 import type { CurrentUser, Paginated, UserSummary } from '@odin/shared';
 import type { Prisma, User } from '../generated/prisma/client.js';
 import { toPage } from './pagination.js';
-
-/** Avatars are stored relative to UPLOAD_DIR (e.g. `avatars/{file}.webp`) and served under it. */
-const UPLOADS_URL_PREFIX = '/uploads/';
+import { getStorage } from './storage/index.js';
 
 export type UserSummarySource = Pick<
   User,
@@ -34,7 +32,8 @@ export function toUserSummary(user: UserSummarySource): UserSummary {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
-    avatarUrl: user.avatarPath ? `${UPLOADS_URL_PREFIX}${user.avatarPath}` : null,
+    // `avatarPath` is a storage key (spec section 9), such as `avatars/{file}.webp`.
+    avatarUrl: user.avatarPath ? getStorage().publicUrl(user.avatarPath) : null,
     isPrivate: user.isPrivate,
   };
 }

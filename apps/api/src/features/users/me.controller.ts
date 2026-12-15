@@ -2,6 +2,7 @@ import type { ChangeUsernameRequest, DeactivateRequest, UpdateMeRequest } from '
 import type { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { authUser } from '../../core/middleware/requireAuth.js';
+import { uploadedFiles } from '../../core/uploads/index.js';
 import { invalidAvatar } from './avatar.js';
 import { removeAvatar, setAvatar } from './avatar.service.js';
 import {
@@ -20,8 +21,9 @@ export async function update(req: Request, res: Response): Promise<void> {
 }
 
 export async function uploadAvatar(req: Request, res: Response): Promise<void> {
-  if (!req.file) throw invalidAvatar('Choose an image to upload');
-  res.json(await setAvatar(authUser(req).id, req.file.buffer));
+  const [file] = uploadedFiles(req);
+  if (!file) throw invalidAvatar('Choose an image to upload');
+  res.json(await setAvatar(authUser(req).id, file.buffer));
 }
 
 export async function deleteAvatar(req: Request, res: Response): Promise<void> {
