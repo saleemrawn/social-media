@@ -55,6 +55,7 @@ export function aPost(overrides: Partial<PostDTO> = {}): PostDTO {
     editedAt: null,
     deleted: false,
     parentId: null,
+    images: [],
     likeCount: 0,
     replyCount: 0,
     likedByMe: false,

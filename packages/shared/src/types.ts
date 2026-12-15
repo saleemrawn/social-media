@@ -40,6 +40,16 @@ export interface AuthResponse {
   user: CurrentUser;
 }
 
+/** One of a post's images (spec section 7), in the post's order. */
+export interface PostImageDTO {
+  /** The public URL: `/uploads/…` with the local storage driver, else the bucket's. */
+  url: string;
+  width: number;
+  height: number;
+  /** The alt text; empty when the author gave none. */
+  alt: string;
+}
+
 export interface PostDTO {
   id: string;
   author: UserSummary;
@@ -48,6 +58,8 @@ export interface PostDTO {
   editedAt: string | null;
   deleted: boolean;
   parentId: string | null;
+  /** Empty for a tombstone. */
+  images: PostImageDTO[];
   likeCount: number;
   replyCount: number;
   likedByMe: boolean;

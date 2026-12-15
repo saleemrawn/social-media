@@ -1,3 +1,4 @@
+import { BYTES_PER_MB, IMAGE_MIME_TYPES } from './images.js';
 import { codePointLength } from './text.js';
 
 export const USERNAME_MIN_LENGTH = 3;
@@ -85,18 +86,12 @@ export interface DeactivateRequest {
 export const USER_SEARCH_MAX_RESULTS = 20;
 export const USER_SEARCH_QUERY_MAX_LENGTH = 50;
 
-const BYTES_PER_MB = 1024 * 1024;
-
 /** Largest avatar upload accepted, before processing (spec section 9). */
 export const AVATAR_MAX_BYTES = 2 * BYTES_PER_MB;
 /** The multipart field PUT /me/avatar reads the file from. */
 export const AVATAR_FIELD = 'avatar';
 /** The image types an avatar may be (spec section 9); the API checks the bytes, not this label. */
-export const AVATAR_MIME_TYPES: readonly string[] = Object.freeze([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
+export const AVATAR_MIME_TYPES: readonly string[] = IMAGE_MIME_TYPES;
 
 /**
  * A client-side check of a chosen file's declared type and size, before uploading it. The API
