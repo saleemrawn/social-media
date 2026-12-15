@@ -100,11 +100,31 @@ model Post {
   replies       Post[]         @relation("Replies")
   root          Post?          @relation("Thread", fields: [rootId], references: [id])
   threadPosts   Post[]         @relation("Thread")
+  images        PostImage[]
   likes         Like[]
   notifications Notification[]
 
   @@index([authorId, createdAt(sort: Desc)])
   @@index([parentId, createdAt])
+}
+
+/// An image attached to a post when it was created (spec section 9). `key` names the stored object.
+model PostImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @db.Uuid
+  key       String
+  /// Pixels, after processing.
+  width     Int
+  height    Int
+  /// 0–1000 code points after trim; Postgres varchar(n) also counts code points.
+  alt       String   @default("") @db.VarChar(1000)
+  /// 0–3: the image's place in the post.
+  position  Int      @db.SmallInt
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, position])
 }
 
 model Like {

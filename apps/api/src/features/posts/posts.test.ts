@@ -86,6 +86,7 @@ describe('POST /api/posts', () => {
       editedAt: null,
       deleted: false,
       parentId: null,
+      images: [],
       likeCount: 0,
       replyCount: 0,
       likedByMe: false,

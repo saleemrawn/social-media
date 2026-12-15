@@ -1,5 +1,6 @@
 import type { LikeResponse, PostDTO } from '@odin/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { getStorage } from './storage/index.js';
 import { USER_SUMMARY_SELECT, toUserSummary } from './userDto.js';
 import { visibilitySelect, visibleProfileWhere, visibleUserWhere } from './visibility.js';
 
@@ -15,6 +16,12 @@ function viewerLikeSelect(viewerId: string) {
 function visibleLikesCount(viewerId: string) {
   return { where: { user: visibleProfileWhere(viewerId) } };
 }
+
+/** A post's images, in the order they were sent (spec section 9). */
+const POST_IMAGES_SELECT = {
+  select: { key: true, width: true, height: true, alt: true },
+  orderBy: { position: 'asc' },
+} satisfies Prisma.Post$imagesArgs;
 
 /**
  * The columns a PostDTO needs, as seen by `viewerId`. Counts skip what the viewer can't see: likes
@@ -34,6 +41,7 @@ export function postSelect(viewerId: string) {
     editedAt: true,
     deletedAt: true,
     author: { select: { ...USER_SUMMARY_SELECT, ...visibilitySelect(viewerId) } },
+    images: POST_IMAGES_SELECT,
     likes: viewerLikeSelect(viewerId),
     _count: {
       select: {
@@ -46,7 +54,7 @@ export function postSelect(viewerId: string) {
 
 export type PostRow = Prisma.PostGetPayload<{ select: ReturnType<typeof postSelect> }>;
 
-/** A deleted post keeps its place in a thread as a tombstone, without its content (spec 5.2). */
+/** A deleted post keeps its place in a thread as a tombstone, without content or images (5.2). */
 export function toPostDTO(row: PostRow): PostDTO {
   const deleted = row.deletedAt !== null;
   return {
@@ -57,6 +65,14 @@ export function toPostDTO(row: PostRow): PostDTO {
     editedAt: row.editedAt?.toISOString() ?? null,
     deleted,
     parentId: row.parentId,
+    images: deleted
+      ? []
+      : row.images.map(({ key, width, height, alt }) => ({
+          url: getStorage().publicUrl(key),
+          width,
+          height,
+          alt,
+        })),
     ...toLikeResponse(row),
     replyCount: row._count.replies,
   };

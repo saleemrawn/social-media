@@ -24,6 +24,7 @@ function row(overrides: Partial<PostRow> = {}): PostRow {
       blocking: [],
       blockedBy: [],
     },
+    images: [],
     likes: [],
     _count: { likes: 3, replies: 2 },
     ...overrides,

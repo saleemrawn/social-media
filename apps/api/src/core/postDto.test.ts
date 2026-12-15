@@ -23,6 +23,7 @@ function row(overrides: Partial<PostRow> = {}): PostRow {
       blocking: [],
       blockedBy: [],
     },
+    images: [],
     likes: [],
     _count: { likes: 3, replies: 2 },
     ...overrides,
@@ -45,10 +46,29 @@ describe('toPostDTO', () => {
       editedAt: null,
       deleted: false,
       parentId: null,
+      images: [],
       likeCount: 3,
       replyCount: 2,
       likedByMe: true,
     });
+  });
+
+  test('maps the images to their public URLs, in the order selected', () => {
+    const images = [
+      { key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
+      { key: 'posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
+    ];
+
+    expect(toPostDTO(row({ images })).images).toEqual([
+      { url: '/uploads/posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
+      { url: '/uploads/posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
+    ]);
+  });
+
+  test('gives a tombstone no images', () => {
+    const images = [{ key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: '' }];
+
+    expect(toPostDTO(row({ images, deletedAt: new Date() })).images).toEqual([]);
   });
 
   test('blanks the content of a tombstone but keeps editedAt', () => {

@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import { authUser } from '../../core/middleware/requireAuth.js';
 import { pageQuery, type PageParams } from '../../core/pagination.js';
+import { uploadedFiles } from '../../core/uploads/index.js';
 import * as postsService from './posts.service.js';
 import { getThread, listReplies } from './posts.thread.js';
 
@@ -10,8 +11,19 @@ interface PostIdParams {
   id: string;
 }
 
+interface CreatePostFields extends CreatePostRequest {
+  /** One alt text per image, by position; the validators keep it no longer than the files. */
+  alt?: string[];
+}
+
+/** A JSON post, or a multipart one with images and their alt text (spec section 9). */
 export async function create(req: Request, res: Response): Promise<void> {
-  const post = await postsService.createPost(authUser(req).id, matchedData<CreatePostRequest>(req));
+  const { alt = [], ...input } = matchedData<CreatePostFields>(req);
+  const images = uploadedFiles(req).map((file, position) => ({
+    upload: file.buffer,
+    alt: alt[position] ?? '',
+  }));
+  const post = await postsService.createPost(authUser(req).id, input, images);
   res.status(201).json(post);
 }
 

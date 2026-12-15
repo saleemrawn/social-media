@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 /** The folders objects are stored in (spec section 9). The local driver serves each one. */
-export const STORAGE_FOLDERS = Object.freeze(['avatars'] as const);
+export const STORAGE_FOLDERS = Object.freeze(['avatars', 'posts'] as const);
 export type StorageFolder = (typeof STORAGE_FOLDERS)[number];
 
 /** Every stored image is a WebP (spec section 9). */
