@@ -571,7 +571,7 @@ Objects are written before the database change that points at them and deleted a
 
 ### Post images
 
-- Up to 4 per post (`POST_MAX_IMAGES`), each at most 5 MB, in the multipart field `images` of `POST /posts`. The text fields are `content`, `parentId` and `alt[i]`, the optional alt text of image `i` (0–1000 code points after trim). More alt entries than images, or any other field, is a `400`.
+- Up to 4 per post (`POST_MAX_IMAGES`), each at most 5 MB, in the multipart field `images` of `POST /posts`. The text fields are `content`, `parentId` and `alt[i]`, the optional alt text of image `i` (0–1000 code points after trim). More alt entries than images is a `400` on `alt`. Unknown text fields are ignored, as in JSON, but a body may hold at most 6 text fields of up to 16 KB each.
 - Resized to fit inside 2048×2048 (never enlarged); the stored `width` and `height` are those of the result.
 - Key `posts/{authorId}-{random}.webp`. Every image is checked and processed before any is stored, so a bad image stores nothing. The error is on `images` and names the image ("Image 2 must be a JPEG, PNG or WebP image").
 - Deleting a post deletes its images (5.2). Deactivation deletes nothing (5.8).
