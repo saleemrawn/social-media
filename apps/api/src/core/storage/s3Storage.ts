@@ -19,7 +19,7 @@ export interface S3StorageOptions {
 
 type S3StorageConfig = Extract<StorageConfig, { driver: 's3' }>;
 
-/** A client for any S3-compatible service: Cloudflare R2, Supabase Storage, B2, MinIO… */
+/** A client for any S3-compatible service: Supabase Storage, Cloudflare R2, B2, MinIO… */
 export function createS3Client(config: S3StorageConfig): S3Client {
   return new S3Client({
     endpoint: config.endpoint,
@@ -50,7 +50,7 @@ export function createS3Storage({ client, bucket, publicUrl }: S3StorageOptions)
       try {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
       } catch (error) {
-        // S3 and R2 answer a missing key with 204, but not every compatible service does.
+        // S3 and Supabase answer a missing key with 204, but not every compatible service does.
         if (!(error instanceof NoSuchKey)) throw error;
       }
     },
