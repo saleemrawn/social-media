@@ -15,7 +15,7 @@ A text-first microblogging web app: users post short messages (≤280 chars), fo
 
 ### Non-goals (v1)
 
-Images in posts, reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-content search, reporting/admin moderation, OAuth, native apps/PWA/push, algorithmic or explore feeds, Docker.
+Reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-content search, reporting/admin moderation, OAuth, native apps/PWA/push, algorithmic or explore feeds, Docker.
 
 ## 2. Tech stack
 
@@ -29,7 +29,7 @@ Images in posts, reposts/quotes, bookmarks, @mentions/#hashtags, DMs, post-conte
 | Toasts               | `sonner`                                                                                                                                                                                                                                                                                                                                 |
 | Validation           | express-validator on the API. Shared constants and hand-written TS types live in `packages/shared`, and the frontend runs simple form checks built from the same constants.                                                                                                                                                              |
 | Auth                 | Passport (`passport`, no sessions): `passport-local` for login and `passport-jwt` for bearer access tokens. bcrypt password hashing (`bcrypt` package, cost factor 12), `jsonwebtoken` to sign access JWTs                                                                                                                               |
-| Uploads              | multer (in-memory) + sharp; files on local disk                                                                                                                                                                                                                                                                                          |
+| Uploads              | multer (in-memory) + sharp; files on local disk in development, S3-compatible object storage (Cloudflare R2) in production (section 9)                                                                                                                                                                                                   |
 | Email                | nodemailer over SMTP. In dev, [Mailpit](https://mailpit.axllent.org) (a local single binary: SMTP on `:1025`, web inbox on `:8025`).                                                                                                                                                                                                     |
 | Rate limiting        | express-rate-limit (in-memory store)                                                                                                                                                                                                                                                                                                     |
 | Testing              | Vitest, Supertest, React Testing Library, Playwright                                                                                                                                                                                                                                                                                     |
@@ -47,7 +47,7 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 ├─ apps/
 │  ├─ api/                      # Express + Prisma + socket.io
 │  │  ├─ prisma/{schema.prisma, migrations/, seed.ts}
-│  │  ├─ uploads/avatars/       # gitignored
+│  │  ├─ uploads/{avatars,posts}/ # gitignored; the local storage driver (section 9)
 │  │  ├─ test/                  # test setup only: DB reset, factories (Faker), auth helpers
 │  │  └─ src/
 │  │     ├─ app.ts              # builds the Express app, mounts each feature's router
@@ -63,6 +63,8 @@ Both apps are organised **by feature**, not by technical layer. Everything for o
 │  │     │  ├─ userDto.ts       # UserSummary / CurrentUser mapping
 │  │     │  ├─ postDto.ts       # postSelect + PostDTO mapping (shared by posts, feed, notifications…)
 │  │     │  ├─ mail/            # nodemailer transport from config, sendMail(), text + HTML templates
+│  │     │  ├─ storage/         # object storage: the local and S3 drivers, public URLs (section 9)
+│  │     │  ├─ uploads/         # multipart parsing and image reading for uploads (section 9)
 │  │     │  ├─ realtime/        # socket.io server, auth handshake, emit helpers
 │  │     │  └─ middleware/      # requireAuth, requireVerified, validate, rateLimit, errorHandler
 │  │     └─ features/
@@ -158,10 +160,12 @@ All IDs are UUIDs. All timestamps are `DateTime` in UTC.
 
 **Post**
 
-- `id`, `authorId`, `content` (1–280 chars after trim, measured in Unicode code points)
+- `id`, `authorId`, `content` (0–280 chars after trim, measured in Unicode code points; at least 1 unless the post has images)
 - `parentId?` (direct parent if this is a reply), `rootId?` (top of the thread)
 - `createdAt`, `editedAt?`, `deletedAt?`
 - Indexes: `(authorId, createdAt desc)`, `(parentId, createdAt)`
+
+**PostImage**: `id`, `postId`, `key` (the storage key, section 9), `width`, `height` (pixels, after processing), `alt` (0–1000 code points after trim, default `""`), `position` (0–3, the order in the post), `createdAt`; unique `(postId, position)`; deleted with its post (cascade)
 
 **Like**: `userId`, `postId`, `createdAt`; PK `(userId, postId)`
 
@@ -190,7 +194,7 @@ Counts (likes, replies, followers, following) are computed with Prisma `_count`.
   - emails come from `faker.internet.email()` (lowercased and unique), display names from `faker.person.fullName()`, and bios from `faker.person.bio()` (truncated to 160 chars);
   - every seeded user is verified (5.10) and shares one password, hashed once and reused: `SEED_PASSWORD` (section 13), else the documented dev password `Odin-dev-2026!`. The seed refuses a password that fails the rules of section 12. The E2E setup always passes its own;
   - about 10% of users are private and a few are deactivated;
-  - avatars come from the photos in `prisma/seed/avatars/`, one per seeded user, matched by display name (lowercased, spaces as `_`, `.png`: `Dr. Arthur Sauer` → `dr._arthur_sauer.png`). Each is processed like an upload (section 9) and saved as `uploads/avatars/{userId}-seed.webp`, a fixed name that a re-run overwrites. A user without a photo keeps the initials fallback, and the seed lists them.
+  - avatars come from the photos in `prisma/seed/avatars/`, one per seeded user, matched by display name (lowercased, spaces as `_`, `.png`: `Dr. Arthur Sauer` → `dr._arthur_sauer.png`). Each is processed like an upload (section 9) and stored through the storage driver under the key `avatars/{userId}-seed.webp`, a fixed name that a re-run overwrites. A user without a photo keeps the initials fallback, and the seed lists them.
 - **Posts:**
   - content comes from a hand-written bank of posts and replies about technology in `prisma/seed/content/`, one file per topic. Each top-level post is used once, and a reply comes from the topic of its thread, so threads stay on topic; once the bank runs out, no more are made. The seed refuses any entry that fails `validatePostContent` or appears twice;
   - replies form threads 1–3 levels deep, with `parentId` and `rootId` set correctly;
@@ -226,9 +230,10 @@ A private account still appears wherever a user is listed or counted: search, fo
 ### 5.2 Posts and threads
 
 - Create a top-level post or a reply (`parentId`). A reply needs the parent to be visible to the author, and the parent must not be deleted. A missing, invisible or deleted parent gives `404`.
-- Edit any time, by the author only. The content is replaced, `editedAt` is set, and the UI shows "edited · {time}". No history is kept.
-- Delete is a soft delete (`deletedAt`). A deleted post that has replies shows as a tombstone "This post was deleted", and its replies stay visible. A deleted post with no replies disappears entirely (a direct fetch gives `404`). Likes on deleted posts are removed.
-  - A tombstone is a PostDTO with `deleted: true` and empty `content`. Tombstones only appear in thread views, never in the feed.
+- **Images:** a post or reply can carry up to 4 images, each with optional alt text, attached when it is created (section 9). A post with images may have empty text; one without needs at least one character. Images keep the order they were sent in.
+- Edit any time, by the author only. The content is replaced, `editedAt` is set, and the UI shows "edited · {time}". No history is kept. Editing changes only the text: the images stay, and the text may be emptied only on a post with images.
+- Delete is a soft delete (`deletedAt`). A deleted post that has replies shows as a tombstone "This post was deleted", and its replies stay visible. A deleted post with no replies disappears entirely (a direct fetch gives `404`). Likes on deleted posts are removed, and so are its images (rows and stored objects).
+  - A tombstone is a PostDTO with `deleted: true`, empty `content` and no `images`. Tombstones only appear in thread views, never in the feed.
   - A deleted post can't be edited or deleted again (`404`).
 - Thread view (`/post/:id`): the ancestor chain is shown above, the focused post in the middle, and direct replies below, oldest first and paginated. Click a reply to focus it.
 
@@ -427,10 +432,12 @@ Base path is `/api`. JSON in and out.
 
 **Pagination:** list endpoints take `?cursor=&limit=` (default 20, max 50) and return `{ items, nextCursor | null }`. The cursor is an opaque base64 of `(createdAt, id)`.
 
-**PostDTO**: `{ id, author: UserSummary, content, createdAt, editedAt, deleted: boolean, parentId, likeCount, replyCount, likedByMe }`.
+**PostDTO**: `{ id, author: UserSummary, content, createdAt, editedAt, deleted: boolean, parentId, images: PostImageDTO[], likeCount, replyCount, likedByMe }`.
+
+**PostImageDTO**: `{ url, width, height, alt }`, in the post's order. `url` is the image's public URL (section 9); `width` and `height` let the client reserve its space before it loads.
 
 - `likeCount` counts likes from users whose profile the viewer can see (private accounts included). `replyCount` counts replies that aren't deleted and whose author's content the viewer can see.
-- A tombstone has `deleted: true` and `content: ""`.
+- A tombstone has `deleted: true`, `content: ""` and `images: []`.
 
 **LikeResponse**: `{ likeCount, likedByMe }`, the post's like state after a like or unlike, counted the same way as in PostDTO.
 
@@ -453,59 +460,59 @@ Routes marked _(verified only)_ also run `requireVerified` (5.10).
 
 The profile content tabs (`/users/:username/posts`, `/replies`, `/likes`, `/followers`, `/following`) return `404` for an unknown or deactivated user or one who blocks the viewer, and `403 FORBIDDEN` for a private account the viewer doesn't follow or a user the viewer blocks (5.1, 5.5).
 
-| Method & path                             | Purpose                                                                                                                                                  |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Auth**                                  |                                                                                                                                                          |
-| POST `/auth/register`                     | `{ username, email, password, displayName }` → `{ accessToken, user }` + refresh cookie                                                                  |
-| POST `/auth/login`                        | `{ identifier (email or username), password }` → `{ accessToken, user }` + refresh cookie; `403 ACCOUNT_DEACTIVATED` for a deactivated account           |
-| POST `/auth/reactivate`                   | `{ email, currentPassword, newPassword }` → `{ accessToken, user }` + refresh cookie (see 5.8)                                                           |
-| POST `/auth/refresh`                      | cookie → `{ accessToken, user }` + rotated cookie                                                                                                        |
-| POST `/auth/logout`                       | revoke + clear cookie                                                                                                                                    |
-| POST `/auth/forgot-password`              | `{ email, username }` → always `200` with a generic message (see 5.9)                                                                                    |
-| POST `/auth/reset-password`               | `{ token, newPassword }` → `204`; `400 INVALID_RESET_TOKEN` if the token is missing, used or expired                                                     |
-| POST `/auth/verify-email`                 | `{ token }` → `204`; `400 INVALID_VERIFICATION_TOKEN` if missing, used, expired or superseded; `409` if a pending address was taken meanwhile (see 5.10) |
-| **Me / settings**                         |                                                                                                                                                          |
-| GET `/me`                                 | Me                                                                                                                                                       |
-| PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }` → Me; strings are trimmed, `isPrivate` must be a boolean, `400` if none is sent                                     |
-| PUT `/me/avatar`                          | multipart `avatar` → CurrentUser; `400 VALIDATION_ERROR` for a missing file, a bad type, a file over 2 MB or an unreadable image (see section 9)         |
-| DELETE `/me/avatar`                       | remove avatar → `204`                                                                                                                                    |
-| PATCH `/me/username`                      | `{ username, currentPassword }` → CurrentUser; `409` if the name is taken (see 5.8)                                                                      |
-| PATCH `/me/email`                         | `{ email, currentPassword }` → `{ email, pendingEmail, emailVerified }`; a verified account gets a pending address (see 5.10)                            |
-| POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                |
-| DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                    |
-| PATCH `/me/password`                      | `{ newPassword, currentPassword }` → `{ accessToken, user }` + new refresh cookie; every earlier refresh token is revoked (see 5.8)                      |
-| POST `/me/deactivate`                     | `{ currentPassword }` → `204`; revokes every refresh token and disconnects the user's sockets (see 5.8)                                                  |
-| GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                |
-| POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                         |
-| DELETE `/me/follow-requests/:userId`      | reject → `204`, idempotent; `400` for a non-UUID id                                                                                                      |
-| GET `/me/blocks`                          | users the viewer blocks as `UserSummary`, newest block first (paginated); deactivated users are left out                                                 |
-| **Users**                                 |                                                                                                                                                          |
-| GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20, ordered by username → `{ items: UserSummary[] }`; `q` is 1–50 characters            |
-| GET `/users/:username`                    | Profile                                                                                                                                                  |
-| GET `/users/:username/posts`              | live top-level posts, newest first                                                                                                                       |
-| GET `/users/:username/replies`            | live replies, newest first, as `UserReply` (with parent context)                                                                                         |
-| GET `/users/:username/likes`              | live posts the user liked, by authors the viewer can see, as PostDTO; newest like first                                                                  |
-| GET `/users/:username/followers`          | UserSummary list, newest follow first                                                                                                                    |
-| GET `/users/:username/following`          | UserSummary list, newest follow first                                                                                                                    |
-| POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }`, idempotent; `403` for yourself _(verified only)_                                            |
-| DELETE `/users/:username/follow`          | unfollow or cancel request                                                                                                                               |
-| POST `/users/:username/block`             | block → `204`, idempotent, silent; removes follows and requests both ways; `403` for yourself; `404` if the user blocks the viewer                       |
-| DELETE `/users/:username/block`           | unblock → `204`, idempotent; follows are not restored                                                                                                    |
-| **Posts**                                 |                                                                                                                                                          |
-| GET `/feed`                               | home feed                                                                                                                                                |
-| POST `/posts`                             | `{ content, parentId? }` _(verified only)_                                                                                                               |
-| GET `/posts/:id`                          | `{ post: PostDTO, ancestors: ThreadPost[] }`, ancestors root first                                                                                       |
-| GET `/posts/:id/replies`                  | direct replies (`ThreadPost`), oldest first                                                                                                              |
-| PATCH `/posts/:id`                        | `{ content }` (author only) _(verified only)_                                                                                                            |
-| DELETE `/posts/:id`                       | soft delete (author only)                                                                                                                                |
-| POST `/posts/:id/like`                    | like (idempotent) → LikeResponse; `404` unless the post is live and visible _(verified only)_                                                            |
-| DELETE `/posts/:id/like`                  | unlike (idempotent) → LikeResponse; `404` unless the post is live and visible                                                                            |
-| **Notifications**                         |                                                                                                                                                          |
-| GET `/notifications`                      | newest first: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`; `post` is set for `LIKE` (the liked post) and `REPLY` (the reply)     |
-| GET `/notifications/unread-count`         | `{ count }` of unread notifications, counted over the same set the list shows                                                                            |
-| POST `/notifications/read`                | `{ ids? }` (1–100 UUIDs) → `204`; omitting `ids` marks all read. Ids that aren't the viewer's are ignored, and a read time is never overwritten          |
+| Method & path                             | Purpose                                                                                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Auth**                                  |                                                                                                                                                                                                               |
+| POST `/auth/register`                     | `{ username, email, password, displayName }` → `{ accessToken, user }` + refresh cookie                                                                                                                       |
+| POST `/auth/login`                        | `{ identifier (email or username), password }` → `{ accessToken, user }` + refresh cookie; `403 ACCOUNT_DEACTIVATED` for a deactivated account                                                                |
+| POST `/auth/reactivate`                   | `{ email, currentPassword, newPassword }` → `{ accessToken, user }` + refresh cookie (see 5.8)                                                                                                                |
+| POST `/auth/refresh`                      | cookie → `{ accessToken, user }` + rotated cookie                                                                                                                                                             |
+| POST `/auth/logout`                       | revoke + clear cookie                                                                                                                                                                                         |
+| POST `/auth/forgot-password`              | `{ email, username }` → always `200` with a generic message (see 5.9)                                                                                                                                         |
+| POST `/auth/reset-password`               | `{ token, newPassword }` → `204`; `400 INVALID_RESET_TOKEN` if the token is missing, used or expired                                                                                                          |
+| POST `/auth/verify-email`                 | `{ token }` → `204`; `400 INVALID_VERIFICATION_TOKEN` if missing, used, expired or superseded; `409` if a pending address was taken meanwhile (see 5.10)                                                      |
+| **Me / settings**                         |                                                                                                                                                                                                               |
+| GET `/me`                                 | Me                                                                                                                                                                                                            |
+| PATCH `/me`                               | `{ displayName?, bio?, isPrivate? }` → Me; strings are trimmed, `isPrivate` must be a boolean, `400` if none is sent                                                                                          |
+| PUT `/me/avatar`                          | multipart `avatar` → CurrentUser; `400 VALIDATION_ERROR` for a missing file, a bad type, a file over 2 MB or an unreadable image (see section 9)                                                              |
+| DELETE `/me/avatar`                       | remove avatar → `204`                                                                                                                                                                                         |
+| PATCH `/me/username`                      | `{ username, currentPassword }` → CurrentUser; `409` if the name is taken (see 5.8)                                                                                                                           |
+| PATCH `/me/email`                         | `{ email, currentPassword }` → `{ email, pendingEmail, emailVerified }`; a verified account gets a pending address (see 5.10)                                                                                 |
+| POST `/me/email/verification`             | resend the verification link → `204`; `409` if there is nothing to verify                                                                                                                                     |
+| DELETE `/me/email/pending`                | cancel a pending email change → `204`                                                                                                                                                                         |
+| PATCH `/me/password`                      | `{ newPassword, currentPassword }` → `{ accessToken, user }` + new refresh cookie; every earlier refresh token is revoked (see 5.8)                                                                           |
+| POST `/me/deactivate`                     | `{ currentPassword }` → `204`; revokes every refresh token and disconnects the user's sockets (see 5.8)                                                                                                       |
+| GET `/me/follow-requests`                 | incoming pending requests as `UserSummary`, newest first (paginated); deactivated requesters are left out                                                                                                     |
+| POST `/me/follow-requests/:userId/accept` | accept → `204`; `404` without a pending request from that (active) user; `400` for a non-UUID id                                                                                                              |
+| DELETE `/me/follow-requests/:userId`      | reject → `204`, idempotent; `400` for a non-UUID id                                                                                                                                                           |
+| GET `/me/blocks`                          | users the viewer blocks as `UserSummary`, newest block first (paginated); deactivated users are left out                                                                                                      |
+| **Users**                                 |                                                                                                                                                                                                               |
+| GET `/users/search?q=`                    | prefix match on username and display name, case-insensitive, max 20, ordered by username → `{ items: UserSummary[] }`; `q` is 1–50 characters                                                                 |
+| GET `/users/:username`                    | Profile                                                                                                                                                                                                       |
+| GET `/users/:username/posts`              | live top-level posts, newest first                                                                                                                                                                            |
+| GET `/users/:username/replies`            | live replies, newest first, as `UserReply` (with parent context)                                                                                                                                              |
+| GET `/users/:username/likes`              | live posts the user liked, by authors the viewer can see, as PostDTO; newest like first                                                                                                                       |
+| GET `/users/:username/followers`          | UserSummary list, newest follow first                                                                                                                                                                         |
+| GET `/users/:username/following`          | UserSummary list, newest follow first                                                                                                                                                                         |
+| POST `/users/:username/follow`            | follow or request → `{ state: "following" \| "requested" }`, idempotent; `403` for yourself _(verified only)_                                                                                                 |
+| DELETE `/users/:username/follow`          | unfollow or cancel request                                                                                                                                                                                    |
+| POST `/users/:username/block`             | block → `204`, idempotent, silent; removes follows and requests both ways; `403` for yourself; `404` if the user blocks the viewer                                                                            |
+| DELETE `/users/:username/block`           | unblock → `204`, idempotent; follows are not restored                                                                                                                                                         |
+| **Posts**                                 |                                                                                                                                                                                                               |
+| GET `/feed`                               | home feed                                                                                                                                                                                                     |
+| POST `/posts`                             | `{ content, parentId? }` as JSON, or as multipart with up to 4 `images` files and `alt[0]`…`alt[3]` → PostDTO; `400 VALIDATION_ERROR` on `images` or `alt` for a bad upload (see section 9) _(verified only)_ |
+| GET `/posts/:id`                          | `{ post: PostDTO, ancestors: ThreadPost[] }`, ancestors root first                                                                                                                                            |
+| GET `/posts/:id/replies`                  | direct replies (`ThreadPost`), oldest first                                                                                                                                                                   |
+| PATCH `/posts/:id`                        | `{ content }` (author only); empty content only on a post with images _(verified only)_                                                                                                                       |
+| DELETE `/posts/:id`                       | soft delete (author only)                                                                                                                                                                                     |
+| POST `/posts/:id/like`                    | like (idempotent) → LikeResponse; `404` unless the post is live and visible _(verified only)_                                                                                                                 |
+| DELETE `/posts/:id/like`                  | unlike (idempotent) → LikeResponse; `404` unless the post is live and visible                                                                                                                                 |
+| **Notifications**                         |                                                                                                                                                                                                               |
+| GET `/notifications`                      | newest first: `{ id, type, actor: UserSummary, post?: PostDTO, read, createdAt }`; `post` is set for `LIKE` (the liked post) and `REPLY` (the reply)                                                          |
+| GET `/notifications/unread-count`         | `{ count }` of unread notifications, counted over the same set the list shows                                                                                                                                 |
+| POST `/notifications/read`                | `{ ids? }` (1–100 UUIDs) → `204`; omitting `ids` marks all read. Ids that aren't the viewer's are ignored, and a read time is never overwritten                                                               |
 
-Static files: `GET /uploads/avatars/:file`.
+Static files, with the local storage driver only (section 9): `GET /uploads/avatars/:file` and `GET /uploads/posts/:file`.
 
 ## 8. Real-time (socket.io)
 
@@ -538,12 +545,36 @@ Static files: `GET /uploads/avatars/:file`.
 - Emits happen in the service layer after the DB transaction commits. A failed emit is logged and never fails the request, since the action has already committed.
 - Single process: no Redis adapter in v1.
 
-## 9. Avatars
+## 9. Images and storage
 
-- Accepted types: JPEG, PNG and WebP, at most 2 MB. The type is checked by magic bytes through sharp, not by extension.
-- Processing: sharp center-crops to 400×400, converts to WebP and strips metadata.
-- Saved as `uploads/avatars/{userId}-{random}.webp` (the seed uses `{userId}-seed.webp`, see section 4). The old file is deleted on replace or remove.
-- The `avatarUrl` is `/uploads/avatars/...`. The frontend shows an initials fallback when there is none.
+### Storage
+
+Uploaded images are stored as objects under a **key**, a path such as `avatars/{userId}-{random}.webp` or `posts/{authorId}-{random}.webp`. The database keeps only the key (`User.avatarPath`, `PostImage.key`), and each URL the API returns is built from it. `{random}` is 16 random hex characters, so a key is never reused and can't be guessed.
+
+A driver, picked by `STORAGE_DRIVER` (section 13), holds the objects:
+
+- **`local`** (the default, used in development, tests and E2E): files under `UPLOAD_DIR`. Express serves them publicly from `/uploads/<key>` with a one-year `immutable` cache header, and the Vite proxy forwards `/uploads`. Deleting only touches files directly inside a key's folder.
+- **`s3`** (production): any S3-compatible bucket, through `@aws-sdk/client-s3`. Objects are written with `Content-Type: image/webp` and `Cache-Control: public, max-age=31536000, immutable`, and served by the bucket's public URL, `STORAGE_PUBLIC_URL/<key>`. The API mounts no `/uploads` route. The recommended target is Cloudflare R2: its free tier covers 10 GB of storage and its egress is free. Its `r2.dev` URL is rate-limited and meant for testing, so production serves the bucket from a custom domain. Supabase Storage (its S3 endpoint, with `S3_FORCE_PATH_STYLE=true`), Backblaze B2 and MinIO work the same way.
+
+Objects are written before the database change that points at them and deleted after it commits. If the database change fails, the new objects are deleted again. A failed delete after commit is logged and never fails the request, and deleting a missing object counts as done.
+
+### Processing
+
+- Accepted types: JPEG, PNG and WebP. The type is checked by magic bytes through sharp, not by extension or the client's MIME type. A file that declares more than 50 megapixels, or can't be decoded, is refused.
+- sharp applies the EXIF orientation, converts to WebP and strips all metadata (EXIF, GPS…).
+
+### Avatars
+
+- At most 2 MB, multipart field `avatar`. Center-cropped to 400×400.
+- Key `avatars/{userId}-{random}.webp` (the seed uses `{userId}-seed.webp`, see section 4). The old object is deleted on replace or remove.
+- The `avatarUrl` is the object's public URL. The frontend shows an initials fallback when there is none.
+
+### Post images
+
+- Up to 4 per post (`POST_MAX_IMAGES`), each at most 5 MB, in the multipart field `images` of `POST /posts`. The text fields are `content`, `parentId` and `alt[i]`, the optional alt text of image `i` (0–1000 code points after trim). More alt entries than images, or any other field, is a `400`.
+- Resized to fit inside 2048×2048 (never enlarged); the stored `width` and `height` are those of the result.
+- Key `posts/{authorId}-{random}.webp`. Every image is checked and processed before any is stored, so a bad image stores nothing. The error is on `images` and names the image ("Image 2 must be a JPEG, PNG or WebP image").
+- Deleting a post deletes its images (5.2). Deactivation deletes nothing (5.8).
 
 ## 10. Rate limiting
 
@@ -566,6 +597,7 @@ These use express-rate-limit with an in-memory store and return a `429` with cod
 | All `/api` but `/health`       | 300 / 15 min             | user or IP      |
 
 - The global limit applies on top of a route's own limit.
+- `POST /posts` and `PUT /me/avatar` count a request before its upload is read, so a refused one costs no memory or processing.
 - Keys:
   - "IP + identifier" and "IP + email" use the raw body field, trimmed and lowercased.
   - "User" limits run after `requireAuth`.
@@ -599,7 +631,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 
 - `shared/api/`:
   - `session.ts`: the in-memory session store (`{ accessToken, user }`, never persisted), with `getSession`, `setSession` and `subscribe`. Whatever issues a session (login, register, refresh, a password change) calls `setSession`. `updateSessionUser(changes)` merges changes into the signed-in user (a saved profile, a new avatar), keeping the token, and does nothing once signed out.
-  - `client.ts`: a fetch wrapper (`api.get/post/patch/put/delete`) that sends JSON, or a `FormData` body as multipart (the avatar upload), attaches the bearer token and parses the error envelope into a typed `ApiError` (with `retryAfterSeconds` from `Retry-After`). A fetch that gets no response throws `NetworkError`.
+  - `client.ts`: a fetch wrapper (`api.get/post/patch/put/delete`) that sends JSON, or a `FormData` body as multipart (the avatar upload, a post with images), attaches the bearer token and parses the error envelope into a typed `ApiError` (with `retryAfterSeconds` from `Retry-After`). A fetch that gets no response throws `NetworkError`.
   - On a 401 the client retries once: with a token another request refreshed meanwhile, otherwise after `refreshSession()`. A failed refresh, or a second 401, clears the session. The auth endpoints opt out (`retryOnUnauthorized: false`), since their 401 means bad credentials.
   - `refreshSession()` never overlaps, because rotation revokes a token family presented twice (section 6). Concurrent calls (and StrictMode's double effect) share one request. Tabs are serialized with the Web Locks API (`odin:refresh`), so a waiting tab sends the cookie the first one rotated.
   - A request whose response rotates the refresh cookie (the password change) passes `holdsRefreshLock`: it takes `odin:refresh` before reading the access token and keeps it until its response is in, so no refresh in any tab sends the cookie it revokes. Web Locks aren't reentrant, so a 401 inside the lock refreshes directly rather than through `refreshSession()`, which would wait for the lock the request holds.
@@ -618,11 +650,13 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - Live like counts are held per card: each like button subscribes its post and takes the `post:like_count` pushes for it, so every view of a post (feed, thread, profile tabs, notifications) is live without wiring each list. A push carries only the count, so `likedByMe` stays. A tombstone has no like button, so it isn't subscribed. Edits aren't pushed in v1; a refetch shows them.
 - The composer has a live character counter (280, counted in code points), and the submit button is disabled when the content is empty or over the limit.
   - The counter measures the trimmed text, as the API does, and shows the characters left: amber from 20 left, red and negative when over.
-  - A published post shows a "Post published" toast, appears at the top of the feed and clears the composer, and focus returns to the text box. A server `VALIDATION_ERROR` on `content` shows inline; any other failure is a toast, and the text is kept.
+  - A published post shows a "Post published" toast, appears at the top of the feed and clears the composer, and focus returns to the text box. A server `VALIDATION_ERROR` on `content`, `images` or `alt` shows inline; any other failure is a toast, and the text and images are kept.
+  - Images: an "Add images" button (`ImagePlus`) opens the file picker (JPEG, PNG or WebP, several at once). Each image shows as a thumbnail with "Remove image N" and a description button that opens a dialog for its alt text ("{n} characters left"). A file of another type or over 5 MB, or a fifth image, shows its error inline and isn't added. With an image the text may be empty. The post is sent as multipart, and nothing is uploaded before Post. The reply box has the same controls.
 - HomePage new posts banner: each `feed:new_post` push counts its post once, and a post the feed already shows not at all. From 1 a "N new posts" pill (`ArrowUp`) sticks to the top of the column, inside a polite live region. A click loads the feed again from the first page and moves focus to the "Home" heading, which scrolls to the top. Pushes missed while disconnected aren't counted, and a reconnect refetches nothing.
 - PostCard: the avatar and name link to `/{username}` (with a `Lock` for a private account), and the time links to `/post/{id}`. Times are compact: "now", "5m", "3h", then "Mar 3", with the year for an earlier year, and the full date and time as a tooltip. An edited post adds "edited · {time}". The reply count links to `/post/{id}`, where the replies are listed (not on the thread's focused post).
   - The like count is a toggle button (`Heart`, filled when liked; `aria-pressed`, named "Like, N likes"). A click likes or unlikes at once, then takes the server's `LikeResponse`, since others' likes may have moved the count. A failure (e.g. `EMAIL_NOT_VERIFIED`, or a `404` for a post deleted or hidden meanwhile) rolls back with a toast, and clicks while a request is in flight are ignored. Others' likes move the count live while the card is shown.
-  - A deleted post renders as a tombstone: "This post was deleted", with no author, content or counts, and a "View thread" link to `/post/{id}` (its replies live there).
+  - Images show below the text in a grid: one keeps its shape (capped in height), two side by side, three as one tall and two stacked, four as 2×2. Each has its alt text, reserves its space from `width` and `height`, and loads lazily. Each is a button that opens it in a dialog, fitted to the screen, with its alt text below. A post with no text shows only its images.
+  - A deleted post renders as a tombstone: "This post was deleted", with no author, content, images or counts, and a "View thread" link to `/post/{id}` (its replies live there).
   - A thread's focused post is marked `aria-current="page"`, shows its full date and time instead of a link to itself, and has larger text.
 - Pages with a top bar use the shared `PageHeader`: Back (in-app history, else `/`) and the `h1`, with an optional subtitle.
 - ThreadPage (`/post/:id`, spec 5.2): a `PageHeader` titled "Post"; the ancestors root first, then the focused post, then its replies oldest first as an `PagedList` ("No replies yet" when empty). The thread and the first page of replies load in parallel. Ancestors and replies are `ThreadPostCard`s: a placeholder "This post is unavailable" (no link) for an `UnavailablePost`, else a `PostCard`. A post's time link focuses it, and the page content is keyed by the id so a new post loads afresh. With ancestors above it, the focused post is scrolled into view. A `404` (or a `400` for a malformed id) shows "Post not found"; any other failure shows "Try again".
@@ -636,7 +670,7 @@ Paths below are relative to `apps/web/src/` (see the layout in section 3).
 - Follow lists (`/:username/followers`, `/:username/following`): a `PageHeader` with `@username`, links between the two lists, then an `PagedList` of `UserListItem`s, newest follow first. A `403` shows "These lists are protected" and a `404` "This account is unavailable".
 - SearchPage (`/search`, spec section 7): an `h1` "Search" and a search form with the "Search people" box (at most 50 characters). Results follow the typing after a 300 ms pause, or at once on Enter. The trimmed query is kept in the URL as `?q=` with a replace navigation, so Back from a profile restores the results and the history keeps one entry; a `q` in the URL is trimmed and cut to 50 characters. An empty box shows "Find people" and sends no request. The results are up to 20 `UserListItem`s, ordered by username, with no paging; none shows "No accounts found", and a failure "Try again". Opening the Search nav item while on the page clears the search.
 - NotificationsPage (`/notifications`, spec 5.7): an `h1` "Notifications" and the tabs All / Follow requests (local state, opening on All; each tab mounts afresh, so a request settled on one shows up changed on the other).
-  - All: an `PagedList` of notifications, newest first ("No notifications yet" when empty). Each row has its type's icon, the actor's avatar and name linked to their profile, the sentence ("liked your post", "replied to your post", "followed you", "requested to follow you", "accepted your follow request") and the compact time. A like shows the liked post's text as plain text (its URLs would be links inside a link), clamped to two lines and linking to `/post/{id}`; a reply shows the reply as a `PostCard`; a follow request has a "Review requests" button that opens the Follow requests tab. Rows unread on arrival are tinted with a dot and "New" for screen readers.
+  - All: an `PagedList` of notifications, newest first ("No notifications yet" when empty). Each row has its type's icon, the actor's avatar and name linked to their profile, the sentence ("liked your post", "replied to your post", "followed you", "requested to follow you", "accepted your follow request") and the compact time. A like shows the liked post's text as plain text (its URLs would be links inside a link), clamped to two lines and linking to `/post/{id}` ("Photo" or "N photos" for a post with no text); a reply shows the reply as a `PostCard`; a follow request has a "Review requests" button that opens the Follow requests tab. Rows unread on arrival are tinted with a dot and "New" for screen readers.
   - As each page loads, the ids of its unread notifications are marked read (each id once, StrictMode included), then the badge's count is refetched. A failure shows no toast: the badge stays, and those ids are sent again with the next page.
   - A `notification:new` push while the All tab is open adds the notification at the top, unread, and it is marked read like the rest. No toast is shown for a new notification anywhere. The Follow requests tab doesn't update live.
   - Follow requests: an `PagedList` of `UserListItem`s with Accept and Reject ("No pending requests" when empty). Both wait for the server, with the buttons disabled meanwhile; a settled row replaces its buttons with "Accepted" or "Removed", which takes the focus. A `404` on accept (the request was cancelled or the requester left) shows "No longer pending"; any other failure shows a toast and keeps the buttons.
@@ -751,17 +785,19 @@ The brand guide (Figma Make "Odin App Branding") is the source for colour, type,
   - Tokens are random, stored only as hashes, single-use, bound to one address, and expire after 24 hours.
   - A new address only replaces the current one after its link is clicked, and the old address is notified of the request. Combined with the current-password requirement, a hijacked session can't silently move the account to an attacker's inbox.
   - The verify endpoint needs no auth, but a token can only ever verify the address it was issued for.
-- `helmet` sets security headers on every response (API, avatars and errors) with its defaults: a same-origin CSP, `Cross-Origin-Resource-Policy: same-origin`, HSTS, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN`.
-- Every `/api` response is sent with `Cache-Control: no-store`, since responses are per-user and some carry access tokens. Avatars keep their long-lived `immutable` cache header.
+- `helmet` sets security headers on every response (API, local uploads and errors) with its defaults: a same-origin CSP, `Cross-Origin-Resource-Policy: same-origin`, HSTS, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN`.
+- Every `/api` response is sent with `Cache-Control: no-store`, since responses are per-user and some carry access tokens. Uploaded images keep their long-lived `immutable` cache header.
 - socket.io messages are capped at 16 KB (section 8). The socket.io server sends no CORS headers; sockets authenticate with a token in the handshake, never a cookie, so a cross-site page can't open one as the user.
 - CORS is not needed in dev (proxy). In prod, serve the SPA from the same origin.
 - The refresh cookie is `SameSite=Strict` and path-scoped, and the refresh endpoint only returns an access token in the body, which mitigates CSRF.
 - All authorization checks (visibility, blocks, ownership) live in each feature's `*.service.ts`, not in routes or controllers. The visibility rules are defined once, in `core/visibility.ts`.
 - Post content is rendered as plain text. Newlines are preserved, URLs are auto-linked with `rel="noopener noreferrer nofollow"`, and there is no HTML. Only `http://` and `https://` URLs are linked. Trailing punctuation and an unbalanced `)` stay outside the link.
-- Secrets come from `.env`. `.env.example` is committed.
+- With the `s3` driver, images load from `STORAGE_PUBLIC_URL`, another origin: whatever serves the SPA in production must allow it in the CSP's `img-src`.
+- Secrets come from `.env`. `.env.example` is committed. The bucket credentials only need to write and delete objects in the one bucket.
 - Accepted risks in v1:
   - An access token stays valid for the rest of its 15-minute lifetime after a sign-out everywhere. Refresh tokens and sockets end at once.
   - socket.io events aren't rate limited (section 10).
+  - Images are public: anyone holding an image URL can load it, without signing in, a private account's images included, and a deactivated account's images stay at their URLs. The URLs carry 64 random bits and are only handed out to viewers who can see the post or profile.
   - `npm audit` reports a ReDoS advisory in `effect`, which Prisma's CLI and config loader use. It never handles request input, and the only fix offered downgrades Prisma to 6.
 
 ## 13. Configuration
@@ -772,6 +808,7 @@ The brand guide (Figma Make "Odin App Branding") is the source for colour, type,
 - `JWT_ACCESS_SECRET`
 - `ACCESS_TOKEN_TTL=15m`, `REFRESH_TOKEN_TTL_DAYS=30`
 - `UPLOAD_DIR=./uploads`
+- `STORAGE_DRIVER=local` (`local` or `s3`, section 9). For `s3` these are required: `S3_ENDPOINT` (for R2, `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`), `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `STORAGE_PUBLIC_URL` (the bucket's public base URL, no trailing slash). Optional: `S3_REGION=auto` and `S3_FORCE_PATH_STYLE=false`. The API refuses to start with `s3` and any of them missing.
 - `PORT=3000`
 - `NODE_ENV`
 - `APP_URL=http://localhost:5173` (used to build links in emails)
@@ -824,8 +861,10 @@ The brand guide (Figma Make "Odin App Branding") is the source for colour, type,
   - pagination
   - rate limits (a sample)
   - avatar upload validation
+  - post images: up to 4 in order with alt text and dimensions, image-only posts, each upload error, nothing stored for a refused post, images removed with their post, an edit keeping them
+  - storage: the local driver through the tests above; the S3 driver against a fake client (commands, keys, headers, public URLs), so no test touches a bucket
 - **Socket:** integration tests with socket.io-client: auth handshake, `notification:new`, `feed:new_post`, `post:like_count`, and subscription visibility checks.
-- **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, the thread view (ancestors, focused post, tombstones, unavailable placeholders, paginated replies, not found), the profile (header, tabs, the private-view and blocked states, unavailable), blocking (confirm, cancel, unblock, failure), the follow button (optimistic follow and request, reconcile, rollback), the follow lists, search (debounce, the query in the URL, no matches, failure), notifications (each type, marking shown notifications read once, later pages, empty, failure), follow requests (accept, reject, withdrawn, failure), the unread badge (count, "99+", none at 0 or on failure, a pushed count, a refetch on connect, a push winning over a fetch in flight), live notifications (a pushed one added at the top and marked read, never twice), post subscriptions (batched, ref-counted, capped at the 100 most recent, sent again on every connect, a refused one retried), live like counts, the new posts banner (counted once per post, a shown post left out, a click reloading from the top), profile settings (the form filled from the server, client and server field errors, a save updating the account block, avatar upload and removal, a refused file, buttons disabled in flight), account settings (client checks for each form, a wrong current password and a taken name or address on their fields, a renamed account's Profile link, the email status, pending and cancel, an unverified address replaced at once, the new session after a password change, a request holding the refresh lock and refreshing inside it, and deactivation: the password required, the confirm dialog and Cancel, a wrong password on its field, signed out after success) and the socket provider (connect per token, close on sign-out, a refused handshake refreshed once, other refusals retried, a server disconnect refreshed). Tests never open a real socket: a fake (`test/fakeSocket.ts`) stands in for `connectSocket`, and a test plays the server.
+- **Web:** Vitest + React Testing Library, with MSW (`msw/node`) faking the API at the fetch level (unhandled requests fail the test; a refresh answers 401 unless a test signs in). Tests cover the composer (counter, limits and the disabled state while unverified), the VerifyEmailBanner (shown only while unverified, resend), PostCard (tombstone, edited marker, optimistic like, and rollback with an error toast), the API client refresh/retry logic, the session (bootstrap, a single refresh under StrictMode, logout), the login and register forms, the thread view (ancestors, focused post, tombstones, unavailable placeholders, paginated replies, not found), the profile (header, tabs, the private-view and blocked states, unavailable), blocking (confirm, cancel, unblock, failure), the follow button (optimistic follow and request, reconcile, rollback), the follow lists, search (debounce, the query in the URL, no matches, failure), notifications (each type, marking shown notifications read once, later pages, empty, failure), follow requests (accept, reject, withdrawn, failure), the unread badge (count, "99+", none at 0 or on failure, a pushed count, a refetch on connect, a push winning over a fetch in flight), live notifications (a pushed one added at the top and marked read, never twice), post subscriptions (batched, ref-counted, capped at the 100 most recent, sent again on every connect, a refused one retried), live like counts, the new posts banner (counted once per post, a shown post left out, a click reloading from the top), post images (adding, removing and describing images in the composer, a refused file or a fifth image, an image-only post, the multipart body, a server error inline, the grid for 1–4 images, the viewer, none on a tombstone, the excerpt of an image-only post), profile settings (the form filled from the server, client and server field errors, a save updating the account block, avatar upload and removal, a refused file, buttons disabled in flight), account settings (client checks for each form, a wrong current password and a taken name or address on their fields, a renamed account's Profile link, the email status, pending and cancel, an unverified address replaced at once, the new session after a password change, a request holding the refresh lock and refreshing inside it, and deactivation: the password required, the confirm dialog and Cancel, a wrong password on its field, signed out after success) and the socket provider (connect per token, close on sign-out, a refused handshake refreshed once, other refusals retried, a server disconnect refreshed). Tests never open a real socket: a fake (`test/fakeSocket.ts`) stands in for `connectSocket`, and a test plays the server.
 - **E2E (Playwright):** `npm run test:e2e` (config in `e2e/playwright.config.ts`) runs against the dev servers on their own ports (API `3100`, web `5174`, so a running `npm run dev` is untouched) and their own database, `DATABASE_URL_E2E`, and their own Mailpit (SMTP `1126`, web and REST API `8126`, bound to `127.0.0.1`), so E2E mail never reaches the dev inbox, and their own `UPLOAD_DIR` (`e2e/uploads`, gitignored), so the seeded avatars and the avatar spec never touch the dev ones. Global setup migrates the database and runs the seed script on every run. Flows that change a password register a fresh account through the API, so the seeded users stay unchanged. The E2E API raises the login limit (`RATE_LIMIT_LOGIN=50/15m`), since the specs log the seeded users in more than 5 times per run, and the refresh limit (`RATE_LIMIT_REFRESH=300/15m`), since every page load refreshes once and the specs load more than 60 pages from one IP. Flows:
   1. Register → the verify banner shows and the composer is disabled → fetch the verification email through Mailpit's REST API → open the link → post → see it in the feed.
   2. User B follows A → A posts → B sees the "new posts" banner and the post.
@@ -918,6 +957,11 @@ Each step covers one feature: roughly one feature folder or one `core/` module, 
 
 **Milestone:** the API is feature-complete and all the API and socket tests in section 14 pass.
 
+After the milestone:
+
+- **A18. Storage drivers (section 9):** `core/storage` with the `local` driver, avatars moved onto it, and the `s3` driver with its config.
+- **A19. Post images:** the `PostImage` model, multipart `POST /posts`, `images` in PostDTO, image-only posts, and images removed with their post.
+
 ### Phase B: Web (`apps/web`)
 
 Each Playwright flow (section 14) is written in the step that makes it possible, as noted below, rather than all at the end.
@@ -951,3 +995,5 @@ Each Playwright flow (section 14) is written in the step that makes it possible,
 - **B18. View more:** every paged list loads its next page from a "View more" button instead of infinite scroll (section 11); `InfiniteList` becomes `PagedList` and `useInfiniteScroll` goes.
 
 **Milestone:** the web tests and the whole Playwright suite (section 14, flows 1–8) pass.
+
+- **B19. Post images:** images and alt text in the composer and the reply box, the image grid and viewer in `PostCard`, with an E2E spec that posts an image with alt text and finds it after a reload.
