@@ -5,12 +5,21 @@ import { classNames } from '@/shared/utils/classNames';
 import { Icon } from './Icon';
 import { FOCUS_RING } from './styles';
 
+/** `md` for forms and confirmations; `lg` for an image. */
+export type ModalSize = 'md' | 'lg';
+
+const SIZE_CLASSES: Readonly<Record<ModalSize, string>> = {
+  md: 'max-w-md',
+  lg: 'max-w-3xl',
+};
+
 export interface ModalProps {
   isOpen: boolean;
   /** Called on Escape, a backdrop click or the close button. The parent decides to close. */
   onClose: () => void;
   title: string;
   children: ReactNode;
+  size?: ModalSize;
 }
 
 /**
@@ -18,7 +27,7 @@ export interface ModalProps {
  * top layer. `isOpen` drives `showModal()` / `close()`; the content mounts only while open,
  * so forms inside start fresh each time.
  */
-export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, size = 'md' }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -46,10 +55,10 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
       aria-labelledby={titleId}
       onCancel={handleCancel}
       onClick={handleClick}
-      className={
-        'm-auto w-full max-w-md rounded-3xl bg-surface p-0 text-ink shadow-xl ' +
-        'backdrop:bg-raven/60'
-      }
+      className={classNames(
+        'm-auto w-full rounded-3xl bg-surface p-0 text-ink shadow-xl backdrop:bg-raven/60',
+        SIZE_CLASSES[size],
+      )}
     >
       {isOpen && (
         <div className="p-6">

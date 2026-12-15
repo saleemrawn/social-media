@@ -9,6 +9,7 @@ import { plural } from '@/shared/utils/plural';
 import { LikeButton } from './LikeButton';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
+import { PostImages } from './PostImages';
 
 const LINK_FOCUS = classNames('rounded-sm', FOCUS_RING);
 const MUTED = 'text-ink-muted';
@@ -86,7 +87,7 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
 
 /**
  * One post (spec section 11): the author linked to their profile, the time linked to the
- * thread, an "edited" marker, the content, its reply count (also linked to the thread) and the like
+ * thread, an "edited" marker, the content and images, its reply count (also linked to the thread) and the like
  * button. A deleted post is a tombstone. The focused post of a thread shows its full time and
  * larger text instead, and neither its time nor its reply count links to itself.
  */
@@ -149,9 +150,12 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
           )}
         </header>
 
-        <div className={classNames('mt-1', isFocused && 'text-lg')}>
-          <PostContent content={post.content} />
-        </div>
+        {post.content !== '' && (
+          <div className={classNames('mt-1', isFocused && 'text-lg')}>
+            <PostContent content={post.content} />
+          </div>
+        )}
+        <PostImages images={post.images} />
 
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
           <ReplyCount postId={post.id} count={post.replyCount} isFocused={isFocused} />

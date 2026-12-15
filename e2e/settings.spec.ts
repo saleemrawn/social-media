@@ -1,12 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { logIn } from './accounts';
-
-/** A real 1×1 PNG: the API checks an avatar's bytes and processes it with sharp. */
-const TINY_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-);
+import { TINY_PNG } from './images';
 /** Avatars are processed to 400×400 (spec section 9). */
 const AVATAR_SIZE_PX = 400;
 

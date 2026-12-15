@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import type { MarkNotificationsReadRequest, NotificationDTO, Paginated } from '@odin/shared';
 import { serverConnect, serverPush } from '@/test/fakeSocket';
-import { aCurrentUser, aNotification, aPost, aUserSummary } from '@/test/fixtures';
+import { aCurrentUser, aNotification, aPost, aPostImage, aUserSummary } from '@/test/fixtures';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -108,6 +108,30 @@ describe('NotificationsPage', () => {
     ).toHaveAttribute('href', '/post/liked-post');
     // The URL inside stays plain text: a link can't hold another.
     expect(within(like).queryByRole('link', { name: 'https://example.com' })).toBeNull();
+  });
+
+  test.each([
+    [1, 'Photo'],
+    [3, '3 photos'],
+  ])('names a liked post without text by its %i image(s)', async (count, excerpt) => {
+    serveMarkRead();
+    const post = aPost({
+      ...LIKED_POST,
+      content: '',
+      images: Array.from({ length: count }, (_, index) =>
+        aPostImage({ url: `/uploads/posts/${index}.webp` }),
+      ),
+    });
+    serveNotifications({
+      '': page([aNotification({ type: 'LIKE', actor: CAROL, post, read: true })]),
+    });
+    await renderPage();
+
+    const like = await notification('Carol Danvers liked your post');
+    expect(within(like).getByRole('link', { name: excerpt })).toHaveAttribute(
+      'href',
+      '/post/liked-post',
+    );
   });
 
   test('shows a reply as a post card that can be liked', async () => {

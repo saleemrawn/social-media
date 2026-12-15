@@ -1,15 +1,26 @@
+import { ImagePlus } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { codePointLength, POST_MAX_LENGTH, validatePostContent } from '@odin/shared';
+import type { ChangeEvent, FormEvent } from 'react';
+import {
+  codePointLength,
+  IMAGE_MIME_TYPES,
+  POST_IMAGE_ALT_FIELD,
+  POST_IMAGES_FIELD,
+  POST_MAX_LENGTH,
+  validatePostContent,
+} from '@odin/shared';
 import type { PostDTO } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
 import { fieldErrors } from '@/shared/api';
-import { Avatar, Button, CARD, notify } from '@/shared/ui';
+import { Avatar, Button, CARD, Icon, notify } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { createPost } from '../api';
+import { useComposerImages } from '../hooks/useComposerImages';
+import { ComposerImages } from './ComposerImages';
 
 /** The counter turns amber when this few characters are left. */
 const COUNTER_WARNING_AT = 20;
+const ACCEPTED_IMAGES = IMAGE_MIME_TYPES.join(',');
 
 const TEXTAREA_CLASSES =
   'block w-full resize-none bg-transparent text-lg field-sizing-content min-h-20 ' +
@@ -56,6 +67,12 @@ function counterLabel(remaining: number): string {
   return remaining < 0 ? `${-remaining} characters over` : `${remaining} characters left`;
 }
 
+/** A server error about the images or their alt text (spec section 9), shown with the images. */
+function imageErrorOf(errors: Readonly<Record<string, string>>): string | undefined {
+  const altError = Object.entries(errors).find(([field]) => field.startsWith(POST_IMAGE_ALT_FIELD));
+  return errors[POST_IMAGES_FIELD] ?? altError?.[1];
+}
+
 function counterClasses(remaining: number): string {
   if (remaining < 0) return 'font-semibold text-danger';
   if (remaining <= COUNTER_WARNING_AT) return 'text-warning';
@@ -65,8 +82,9 @@ function counterClasses(remaining: number): string {
 /**
  * Writes a new top-level post, or with `replyTo` a reply (spec section 11). The counter measures
  * the trimmed text in code points, as the API does, and the submit button stays disabled until
- * the text is valid. An unverified user sees it disabled, with a pointer to the verification
- * banner (spec 5.10).
+ * the text is valid. Up to 4 images can be attached, each with alt text; with one, the text may
+ * be empty. An unverified user sees it disabled, with a pointer to the verification banner
+ * (spec 5.10).
  */
 export function Composer({ onPosted, replyTo }: ComposerProps) {
   const copy = replyTo === undefined ? POST_COPY : replyCopy(replyTo.username);
@@ -74,17 +92,23 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const images = useComposerImages();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const ids = {
     field: `${id}-content`,
     hint: `${id}-hint`,
     error: `${id}-error`,
     counter: `${id}-counter`,
+    imagesError: `${id}-images-error`,
   };
 
   const remaining = POST_MAX_LENGTH - codePointLength(content.trim());
-  const canPost = emailVerified && !isSubmitting && validatePostContent(content) === null;
+  const hasImages = images.images.length > 0;
+  const canPost =
+    emailVerified && !isSubmitting && validatePostContent(content, { hasImages }) === null;
+  const canAddImages = emailVerified && !isSubmitting && !images.isFull;
   const describedBy = [!emailVerified && ids.hint, error !== null && ids.error, ids.counter].filter(
     Boolean,
   );
@@ -97,23 +121,46 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
     try {
       const post = await createPost(
         replyTo === undefined ? { content } : { content, parentId: replyTo.id },
+        images.images.map(({ file, alt }) => ({ file, alt })),
       );
       setContent('');
+      images.clear();
       // The Post button that had focus is now disabled; keep the keyboard in the composer.
       textareaRef.current?.focus();
       notify.success(copy.published);
       onPosted(post);
     } catch (failure) {
-      const message = fieldErrors(failure).content;
-      if (message === undefined) {
-        notify.fromApiError(failure);
-      } else {
-        setError(message);
-        textareaRef.current?.focus();
-      }
+      showFailure(failure);
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  /** A field error shows inline (the text's, or the images'); anything else is a toast. */
+  function showFailure(failure: unknown): void {
+    const errors = fieldErrors(failure);
+    const imageError = imageErrorOf(errors);
+    if (errors.content !== undefined) {
+      setError(errors.content);
+      textareaRef.current?.focus();
+    } else if (imageError !== undefined) {
+      images.showError(imageError);
+    } else {
+      notify.fromApiError(failure);
+    }
+  }
+
+  function handleFiles(event: ChangeEvent<HTMLInputElement>): void {
+    const files = [...(event.target.files ?? [])];
+    // Cleared, so picking the same file again (e.g. after removing it) still fires a change.
+    event.target.value = '';
+    images.add(files);
+  }
+
+  function handleRemove(key: string): void {
+    images.remove(key);
+    // Its buttons are gone; keep the keyboard in the composer.
+    textareaRef.current?.focus();
   }
 
   return (
@@ -156,16 +203,53 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
             {error}
           </p>
         )}
-        <div className="mt-2 flex items-center justify-end gap-3">
-          <span className={classNames('text-sm tabular-nums', counterClasses(remaining))}>
-            <span aria-hidden="true">{remaining}</span>
-            <span id={ids.counter} className="sr-only">
-              {counterLabel(remaining)}
+        <ComposerImages
+          images={images.images}
+          isDisabled={isSubmitting}
+          onRemove={handleRemove}
+          onDescribe={images.setAlt}
+        />
+        {images.error !== null && (
+          <p id={ids.imagesError} role="alert" className="mt-2 text-sm text-danger">
+            {images.error}
+          </p>
+        )}
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <div>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Add images"
+              aria-describedby={images.error === null ? undefined : ids.imagesError}
+              disabled={!canAddImages}
+              onClick={() => fileInputRef.current?.click()}
+              className="text-accent"
+            >
+              <Icon icon={ImagePlus} />
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ACCEPTED_IMAGES}
+              aria-label="Choose images"
+              tabIndex={-1}
+              className="hidden"
+              disabled={!canAddImages}
+              onChange={handleFiles}
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <span className={classNames('text-sm tabular-nums', counterClasses(remaining))}>
+              <span aria-hidden="true">{remaining}</span>
+              <span id={ids.counter} className="sr-only">
+                {counterLabel(remaining)}
+              </span>
             </span>
-          </span>
-          <Button type="submit" disabled={!canPost} isLoading={isSubmitting}>
-            {copy.submit}
-          </Button>
+            <Button type="submit" disabled={!canPost} isLoading={isSubmitting}>
+              {copy.submit}
+            </Button>
+          </div>
         </div>
       </div>
     </form>

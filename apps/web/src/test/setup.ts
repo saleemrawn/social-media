@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { resetClientState } from '@/shared/api/client';
 import { setSession } from '@/shared/api/session';
@@ -24,6 +25,9 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  // sonner keeps toasts in module state and replays the undismissed ones to the next Toaster
+  // that mounts, so a toast from this test would show up in the next one.
+  toast.dismiss();
   server.resetHandlers();
   setSession(null);
   resetClientState();
@@ -59,4 +63,14 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
 // jsdom doesn't lay anything out, so it has no scrollIntoView; the thread view calls it.
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {};
+}
+
+// jsdom has no object URLs; the composer previews chosen images with them.
+if (typeof URL.createObjectURL !== 'function') {
+  let next = 0;
+  URL.createObjectURL = () => {
+    next += 1;
+    return `blob:odin-test/${next}`;
+  };
+  URL.revokeObjectURL = () => {};
 }

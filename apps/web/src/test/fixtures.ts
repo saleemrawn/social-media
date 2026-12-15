@@ -4,6 +4,7 @@ import type {
   Me,
   NotificationDTO,
   PostDTO,
+  PostImageDTO,
   Profile,
   Relationship,
   UnavailablePost,
@@ -59,6 +60,17 @@ export function aPost(overrides: Partial<PostDTO> = {}): PostDTO {
     likeCount: 0,
     replyCount: 0,
     likedByMe: false,
+    ...overrides,
+  };
+}
+
+/** One of a post's images, 800×600 with alt text. Give each image in a post its own `url`. */
+export function aPostImage(overrides: Partial<PostImageDTO> = {}): PostImageDTO {
+  return {
+    url: '/uploads/posts/image-1.webp',
+    width: 800,
+    height: 600,
+    alt: 'A red fox in the snow',
     ...overrides,
   };
 }

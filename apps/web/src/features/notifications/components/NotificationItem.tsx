@@ -7,6 +7,7 @@ import { PostCard } from '@/features/posts';
 import { Avatar, Button, FOCUS_RING, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
+import { plural } from '@/shared/utils/plural';
 
 const LINK_FOCUS = classNames('rounded-sm', FOCUS_RING);
 const MUTED = 'text-ink-muted';
@@ -40,14 +41,22 @@ const COPY: Readonly<Record<NotificationType, TypeCopy>> = {
   },
 };
 
-/** The liked post's text, plain (its URLs would be links inside a link), linking to it. */
+/** What a post without text is called in an excerpt: "Photo", "3 photos". */
+function imagesLabel(count: number): string {
+  return count === 1 ? 'Photo' : plural(count, 'photo');
+}
+
+/**
+ * The liked post's text, plain (its URLs would be links inside a link), linking to it. A post
+ * with only images is named by them.
+ */
 function PostExcerpt({ post }: { post: PostDTO }) {
   return (
     <Link
       to={`/post/${post.id}`}
       className={classNames('mt-1 line-clamp-2 text-sm break-words hover:underline', MUTED)}
     >
-      {post.content}
+      {post.content === '' ? imagesLabel(post.images.length) : post.content}
     </Link>
   );
 }

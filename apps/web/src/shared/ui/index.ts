@@ -10,7 +10,7 @@ export {
   type PagedListMessages,
   type PagedListProps,
 } from './PagedList';
-export { Modal, type ModalProps } from './Modal';
+export { Modal, type ModalProps, type ModalSize } from './Modal';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup';
 export { Spinner, type SpinnerProps } from './Spinner';

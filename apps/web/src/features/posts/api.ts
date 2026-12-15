@@ -1,3 +1,4 @@
+import { POST_IMAGE_ALT_FIELD, POST_IMAGES_FIELD } from '@odin/shared';
 import type {
   CreatePostRequest,
   LikeResponse,
@@ -12,9 +13,34 @@ function postPath(id: string): string {
   return `/posts/${encodeURIComponent(id)}`;
 }
 
-/** A top-level post, or a reply when `parentId` is set. Verified users only (spec 5.10). */
-export function createPost(input: CreatePostRequest): Promise<PostDTO> {
-  return api.post<PostDTO>('/posts', input);
+/** An image to attach to a new post, with its alt text (empty for none). */
+export interface PostImageInput {
+  file: File;
+  alt: string;
+}
+
+/** The post as multipart: the text fields, then each image with its alt text (spec section 9). */
+function toFormData(input: CreatePostRequest, images: readonly PostImageInput[]): FormData {
+  const body = new FormData();
+  body.append('content', input.content);
+  if (input.parentId !== undefined) body.append('parentId', input.parentId);
+  images.forEach(({ file, alt }, index) => {
+    body.append(`${POST_IMAGE_ALT_FIELD}[${index}]`, alt);
+    body.append(POST_IMAGES_FIELD, file);
+  });
+  return body;
+}
+
+/**
+ * A top-level post, or a reply when `parentId` is set. Verified users only (spec 5.10). With
+ * images it goes as multipart, else as JSON.
+ */
+export function createPost(
+  input: CreatePostRequest,
+  images: readonly PostImageInput[] = [],
+): Promise<PostDTO> {
+  const body = images.length === 0 ? input : toFormData(input, images);
+  return api.post<PostDTO>('/posts', body);
 }
 
 /** A post with its ancestor chain, root first (spec 5.2). */

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import type { LikeResponse, PostDTO } from '@odin/shared';
 import { Providers } from '@/app/Providers';
 import { setSession } from '@/shared/api';
-import { anAuthResponse, aPost, aTombstone, aUserSummary } from '@/test/fixtures';
+import { anAuthResponse, aPost, aPostImage, aTombstone, aUserSummary } from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
 import { PostCard } from './PostCard';
 
@@ -200,6 +200,28 @@ describe('PostCard', () => {
       const card = renderCard(aPost());
 
       expect(card).not.toHaveAttribute('aria-current');
+    });
+  });
+
+  describe('images', () => {
+    test('shows the images below the text', () => {
+      const card = renderCard(aPost({ content: 'Look', images: [aPostImage()] }));
+
+      expect(within(card).getByText('Look')).toBeInTheDocument();
+      expect(within(card).getByAltText('A red fox in the snow')).toBeInTheDocument();
+    });
+
+    test('shows only the images of a post without text', () => {
+      const card = renderCard(aPost({ content: '', images: [aPostImage()] }));
+
+      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
+      expect(card.querySelector('p')).toBeNull();
+    });
+
+    test('shows no image area for a post without images', () => {
+      const card = renderCard(aPost());
+
+      expect(within(card).queryByRole('group')).toBeNull();
     });
   });
 
