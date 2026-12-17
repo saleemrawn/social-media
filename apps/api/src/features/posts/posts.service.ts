@@ -9,7 +9,7 @@ import {
 import { livePostWhere } from '../../core/visibility.js';
 import { deletePostImages, storePostImages, type ImageUpload } from './posts.images.js';
 import { assertOwnLivePost, ownLivePostWhere, postNotFound } from './posts.queries.js';
-import { publishNewPost } from './posts.realtime.js';
+import { publishNewPost, publishPostDeleted } from './posts.realtime.js';
 
 interface ReplyTarget {
   parentId: string;
@@ -88,7 +88,8 @@ export async function createPost(
 
 /**
  * Soft delete: sets `deletedAt`, removes the post's likes, its images and its REPLY notification
- * (5.2, 5.7). The image objects are deleted once that has committed.
+ * (5.2, 5.7). Once that has committed, the post's subscribers are told (spec section 8), then the
+ * image objects are deleted.
  */
 export async function deletePost(viewerId: string, postId: string): Promise<void> {
   await assertOwnLivePost(viewerId, postId);
@@ -104,5 +105,6 @@ export async function deletePost(viewerId: string, postId: string): Promise<void
     await tx.postImage.deleteMany({ where: { postId } });
     return removed;
   });
+  await publishPostDeleted(postId);
   await deletePostImages(images);
 }

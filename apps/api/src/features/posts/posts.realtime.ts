@@ -1,6 +1,11 @@
 import { REALTIME_EVENTS } from '@odin/shared';
 import { prisma } from '../../core/db.js';
-import { emitToUser, isUserConnected, publishSafely } from '../../core/realtime/index.js';
+import {
+  emitToPost,
+  emitToUser,
+  isUserConnected,
+  publishSafely,
+} from '../../core/realtime/index.js';
 
 interface NewPost {
   id: string;
@@ -25,4 +30,16 @@ async function pushToFollowers({ id, authorId }: NewPost): Promise<void> {
  */
 export async function publishNewPost(post: NewPost): Promise<void> {
   await publishSafely(`feed:new_post for ${post.id}`, pushToFollowers(post));
+}
+
+/**
+ * Sends `post:deleted` to the post's subscribers after its delete commits (spec section 8). They
+ * already have the post on screen and the event holds only its id, so one broadcast does, with no
+ * visibility check per viewer. A failure is logged, never thrown.
+ */
+export async function publishPostDeleted(postId: string): Promise<void> {
+  const push = Promise.resolve().then(() =>
+    emitToPost(postId, REALTIME_EVENTS.POST_DELETED, { postId }),
+  );
+  await publishSafely(`post:deleted for ${postId}`, push);
 }

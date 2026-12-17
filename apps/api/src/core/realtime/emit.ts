@@ -16,6 +16,21 @@ export function emitToUser<E extends EventName>(
     .emit(event, ...payload);
 }
 
+/**
+ * Sends `event` to every socket subscribed to `postId`, the same payload for all of them and with
+ * no visibility check, so it must give nothing away; otherwise use `emitToPostSubscribers`. A
+ * no-op when realtime isn't attached.
+ */
+export function emitToPost<E extends EventName>(
+  postId: string,
+  event: E,
+  ...payload: Parameters<ServerToClientEvents[E]>
+): void {
+  getRealtime()
+    ?.to(postRoom(postId))
+    .emit(event, ...payload);
+}
+
 /** Whether `userId` has a socket open, so publishers can skip building events nobody receives. */
 export function isUserConnected(userId: string): boolean {
   const members = getRealtime()?.sockets.adapter.rooms.get(userRoom(userId));

@@ -1,5 +1,6 @@
 export {
   disconnectUser,
+  emitToPost,
   emitToPostSubscribers,
   emitToUser,
   isUserConnected,

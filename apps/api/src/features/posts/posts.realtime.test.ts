@@ -15,13 +15,14 @@ import {
   disconnectClients,
   nextEvent,
   startTestServer,
+  subscribe,
   type ClientSocket,
   type TestServer,
 } from '../../../test/socket.js';
-import { emitToUser } from '../../core/realtime/index.js';
 import { prisma } from '../../core/db.js';
+import { emitToUser } from '../../core/realtime/index.js';
 
-const { FEED_NEW_POST } = REALTIME_EVENTS;
+const { FEED_NEW_POST, POST_DELETED } = REALTIME_EVENTS;
 
 type Viewer = { id: string };
 
@@ -29,6 +30,17 @@ let testServer: TestServer;
 
 function writePost(viewer: Viewer, body: { content: string; parentId?: string }) {
   return request(testServer.server).post('/api/posts').set(authHeader(viewer)).send(body);
+}
+
+function deletePost(viewer: Viewer, postId: string) {
+  return request(testServer.server).delete(`/api/posts/${postId}`).set(authHeader(viewer));
+}
+
+/** A connected socket of `user`, subscribed to `postIds`. */
+async function subscribedSocket(user: Viewer, postIds: string[]): Promise<ClientSocket> {
+  const socket = await connectAs(testServer.url, user);
+  await subscribe(socket, postIds);
+  return socket;
 }
 
 /**
@@ -138,5 +150,55 @@ describe('feed:new_post', () => {
     expect(res.status).toBe(201);
     expect(console.error).toHaveBeenCalled();
     await expect(prisma.post.count({ where: { id: (res.body as PostDTO).id } })).resolves.toBe(1);
+  });
+});
+
+describe('post:deleted', () => {
+  test('a delete reaches every subscriber, the author included', async () => {
+    const [author, watcher] = await Promise.all([createUser(), createUser()]);
+    const post = await createPost(author.id);
+    const sockets = await Promise.all(
+      [author, watcher].map((user) => subscribedSocket(user, [post.id])),
+    );
+    const events = sockets.map((socket) => nextEvent(socket, POST_DELETED));
+
+    const res = await deletePost(author, post.id);
+
+    expect(res.status).toBe(204);
+    const expected = { postId: post.id };
+    await expect(Promise.all(events)).resolves.toEqual([expected, expected]);
+  });
+
+  test('deleting a reply reaches its subscribers', async () => {
+    const [author, watcher] = await Promise.all([createUser(), createUser()]);
+    const parent = await createPost(watcher.id);
+    const written = await writePost(author, { content: 'a reply', parentId: parent.id });
+    const replyId = (written.body as PostDTO).id;
+    const socket = await subscribedSocket(watcher, [replyId]);
+    const event = nextEvent(socket, POST_DELETED);
+
+    await deletePost(author, replyId);
+
+    await expect(event).resolves.toEqual({ postId: replyId });
+  });
+
+  test('only a post that was deleted is pushed, to the sockets subscribed to it', async () => {
+    const [author, watcher] = await Promise.all([createUser(), createUser()]);
+    const [post, unwatched, marker] = await Promise.all([
+      createPost(author.id),
+      createPost(author.id),
+      createPost(author.id),
+    ]);
+    const socket = await subscribedSocket(watcher, [post.id, marker.id]);
+    const received = collectEvents(socket, POST_DELETED);
+
+    const refused = await deletePost(watcher, post.id);
+    await deletePost(author, unwatched.id);
+    const arrived = nextEvent(socket, POST_DELETED);
+    await deletePost(author, marker.id);
+    await arrived;
+
+    expect(refused.status).toBe(403);
+    expect(received).toEqual([{ postId: marker.id }]);
   });
 });

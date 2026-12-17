@@ -72,8 +72,8 @@ async function onUnsubscribe(socket: RealtimeSocket, payload: unknown, ack: Ack)
 }
 
 /**
- * `post:subscribe` and `post:unsubscribe` (spec section 8): a client follows the like counts of
- * the posts it shows. Only rooms for posts the user can see are joined, and every request is
+ * `post:subscribe` and `post:unsubscribe` (spec section 8): a client follows the like counts and
+ * the deletion of the posts it shows. Only rooms for posts the user can see are joined, and every request is
  * answered through the acknowledgement callback when the client sends one.
  */
 export function registerPostSubscriptions(socket: RealtimeSocket): void {
