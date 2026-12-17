@@ -55,18 +55,18 @@ describe('toPostDTO', () => {
 
   test('maps the images to their public URLs, in the order selected', () => {
     const images = [
-      { key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
-      { key: 'posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
+      { id: 'i1', key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
+      { id: 'i2', key: 'posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
     ];
 
     expect(toPostDTO(row({ images })).images).toEqual([
-      { url: '/uploads/posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
-      { url: '/uploads/posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
+      { id: 'i1', url: '/uploads/posts/u1-aaaa.webp', width: 800, height: 600, alt: 'A cat' },
+      { id: 'i2', url: '/uploads/posts/u1-bbbb.webp', width: 600, height: 800, alt: '' },
     ]);
   });
 
   test('gives a tombstone no images', () => {
-    const images = [{ key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: '' }];
+    const images = [{ id: 'i1', key: 'posts/u1-aaaa.webp', width: 800, height: 600, alt: '' }];
 
     expect(toPostDTO(row({ images, deletedAt: new Date() })).images).toEqual([]);
   });

@@ -1,5 +1,6 @@
+import { prisma } from '../../core/db.js';
 import { AppError } from '../../core/errors.js';
-import { visibleUserWhere } from '../../core/visibility.js';
+import { livePostWhere, visibleUserWhere } from '../../core/visibility.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 /**
@@ -28,4 +29,21 @@ export function fetchablePostWhere(viewerId: string): Prisma.PostWhereInput {
 
 export function postNotFound(): AppError {
   return new AppError('NOT_FOUND', 'Post not found');
+}
+
+/** 404 unless the post is live and visible; 403 unless `viewerId` wrote it. */
+export async function assertOwnLivePost(viewerId: string, postId: string): Promise<void> {
+  const post = await prisma.post.findFirst({
+    where: { id: postId, ...livePostWhere(viewerId) },
+    select: { authorId: true },
+  });
+  if (!post) throw postNotFound();
+  if (post.authorId !== viewerId) {
+    throw new AppError('FORBIDDEN', 'You can only change your own posts');
+  }
+}
+
+/** The write guard that `assertOwnLivePost` checked, so a concurrent delete still wins. */
+export function ownLivePostWhere(viewerId: string, postId: string) {
+  return { id: postId, authorId: viewerId, deletedAt: null };
 }

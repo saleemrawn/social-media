@@ -1,6 +1,5 @@
-import type { CreatePostRequest, PostDTO, UpdatePostRequest } from '@odin/shared';
-import { isRecordNotFound, prisma } from '../../core/db.js';
-import { AppError } from '../../core/errors.js';
+import type { CreatePostRequest, PostDTO } from '@odin/shared';
+import { prisma } from '../../core/db.js';
 import { postSelect, toPostDTO } from '../../core/postDto.js';
 import {
   createNotification,
@@ -9,7 +8,7 @@ import {
 } from '../notifications/index.js';
 import { livePostWhere } from '../../core/visibility.js';
 import { deletePostImages, storePostImages, type ImageUpload } from './posts.images.js';
-import { postNotFound } from './posts.queries.js';
+import { assertOwnLivePost, ownLivePostWhere, postNotFound } from './posts.queries.js';
 import { publishNewPost } from './posts.realtime.js';
 
 interface ReplyTarget {
@@ -30,33 +29,6 @@ async function replyTargetFor(viewerId: string, parentId: string): Promise<Reply
     rootId: parent.rootId ?? parent.id,
     parentAuthorId: parent.authorId,
   };
-}
-
-/**
- * 404 unless the post is live and visible; 403 unless `viewerId` wrote it. Returns how many images
- * it has, which never changes after it is created.
- */
-async function assertOwnLivePost(viewerId: string, postId: string): Promise<number> {
-  const post = await prisma.post.findFirst({
-    where: { id: postId, ...livePostWhere(viewerId) },
-    select: { authorId: true, _count: { select: { images: true } } },
-  });
-  if (!post) throw postNotFound();
-  if (post.authorId !== viewerId) {
-    throw new AppError('FORBIDDEN', 'You can only change your own posts');
-  }
-  return post._count.images;
-}
-
-function emptyPost(): AppError {
-  return new AppError('VALIDATION_ERROR', 'Invalid request', [
-    { field: 'content', message: 'Post cannot be empty' },
-  ]);
-}
-
-/** The write guard that `assertOwnLivePost` checked, so a concurrent delete still wins. */
-function ownLivePostWhere(viewerId: string, postId: string) {
-  return { id: postId, authorId: viewerId, deletedAt: null };
 }
 
 /**
@@ -112,31 +84,6 @@ export async function createPost(
   await publishNotifications([notification]);
   if (!target) await publishNewPost({ id: post.id, authorId: viewerId });
   return toPostDTO(post);
-}
-
-/**
- * Replaces the content and sets `editedAt`; no history is kept, and the images stay (spec 5.2).
- * The text may be emptied only on a post with images.
- */
-export async function updatePost(
-  viewerId: string,
-  postId: string,
-  input: UpdatePostRequest,
-): Promise<PostDTO> {
-  const imageCount = await assertOwnLivePost(viewerId, postId);
-  if (input.content === '' && imageCount === 0) throw emptyPost();
-  try {
-    const row = await prisma.post.update({
-      where: ownLivePostWhere(viewerId, postId),
-      data: { content: input.content, editedAt: new Date() },
-      select: postSelect(viewerId),
-    });
-    return toPostDTO(row);
-  } catch (error) {
-    // A delete committed after the ownership check: the guard no longer matches.
-    if (isRecordNotFound(error)) throw postNotFound();
-    throw error;
-  }
 }
 
 /**

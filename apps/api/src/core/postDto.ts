@@ -19,7 +19,7 @@ function visibleLikesCount(viewerId: string) {
 
 /** A post's images, in the order they were sent (spec section 9). */
 const POST_IMAGES_SELECT = {
-  select: { key: true, width: true, height: true, alt: true },
+  select: { id: true, key: true, width: true, height: true, alt: true },
   orderBy: { position: 'asc' },
 } satisfies Prisma.Post$imagesArgs;
 
@@ -67,7 +67,8 @@ export function toPostDTO(row: PostRow): PostDTO {
     parentId: row.parentId,
     images: deleted
       ? []
-      : row.images.map(({ key, width, height, alt }) => ({
+      : row.images.map(({ id, key, width, height, alt }) => ({
+          id,
           url: getStorage().publicUrl(key),
           width,
           height,

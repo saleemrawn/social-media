@@ -1,4 +1,4 @@
-import { POST_IMAGES_FIELD } from '@odin/shared';
+import { POST_IMAGES_FIELD, POST_MAX_IMAGES } from '@odin/shared';
 import { AppError } from '../../core/errors.js';
 import {
   deleteObjectsSafely,
@@ -9,6 +9,8 @@ import {
 import { processImage, type ProcessedImage } from '../../core/uploads/index.js';
 
 /** Post images (spec section 9): checked, processed and stored before the post is saved. */
+
+export const TOO_MANY_IMAGES = `Attach at most ${POST_MAX_IMAGES} images`;
 
 /** Larger images are scaled down to fit inside this square; smaller ones are never enlarged. */
 const MAX_SIDE_PX = 2048;
@@ -49,29 +51,35 @@ function processPostImage(upload: Buffer, position: number): Promise<ProcessedIm
  * Processes every image before any is stored, so a bad one stores nothing. One at a time, so the
  * error names the first bad image and at most one decode runs per request.
  */
-async function processAll(images: readonly ImageUpload[]): Promise<ProcessedImage[]> {
+async function processAll(
+  images: readonly ImageUpload[],
+  firstPosition: number,
+): Promise<ProcessedImage[]> {
   const processed: ProcessedImage[] = [];
-  for (const [position, { upload }] of images.entries()) {
-    processed.push(await processPostImage(upload, position));
+  for (const [index, { upload }] of images.entries()) {
+    processed.push(await processPostImage(upload, firstPosition + index));
   }
   return processed;
 }
 
 /**
- * Processes and stores a new post's images under fresh keys, in order. If storing one fails,
- * those already stored are deleted before the error is passed on.
+ * Processes and stores images for a post under fresh keys, in order, the first at
+ * `firstPosition` (after the images an edit keeps). If storing one fails, those already stored
+ * are deleted before the error is passed on.
  */
 export async function storePostImages(
   authorId: string,
   images: readonly ImageUpload[],
+  firstPosition = 0,
 ): Promise<StoredImage[]> {
-  const processed = await processAll(images);
+  const processed = await processAll(images, firstPosition);
   const stored: StoredImage[] = [];
   try {
-    for (const [position, { data, width, height }] of processed.entries()) {
+    for (const [index, { data, width, height }] of processed.entries()) {
       const key = newObjectKey('posts', authorId);
       await getStorage().putObject(key, data, WEBP_CONTENT_TYPE);
-      stored.push({ key, width, height, alt: images[position]?.alt ?? '', position });
+      const alt = images[index]?.alt ?? '';
+      stored.push({ key, width, height, alt, position: firstPosition + index });
     }
   } catch (error) {
     await deletePostImages(stored);
