@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { POST_MAX_IMAGES, validatePostImageFile } from '@odin/shared';
+import type { PostImageDTO } from '@odin/shared';
 
-/** An image chosen in the composer, previewed from an object URL until it is posted. */
+/** An image of the post being written or edited. */
 export interface ComposerImage {
-  /** Stable while the image is attached, for React keys and the description dialog. */
+  /** Stable while the image is attached; a saved image's is its id. */
   key: string;
-  file: File;
+  /** The chosen file, or null for an image already saved with the post. */
+  file: File | null;
+  /** An object URL for a chosen file, else the saved image's own URL. */
   previewUrl: string;
   alt: string;
 }
@@ -29,14 +32,26 @@ function acceptFiles(files: readonly File[], room: number) {
   return { accepted, problem };
 }
 
+function savedImage({ id, url, alt }: PostImageDTO): ComposerImage {
+  return { key: id, file: null, previewUrl: url, alt };
+}
+
+/** Frees the object URLs of chosen files; a saved image has none. */
+function releasePreviews(images: readonly ComposerImage[]): void {
+  for (const { file, previewUrl } of images) if (file !== null) URL.revokeObjectURL(previewUrl);
+}
+
+const NO_IMAGES: readonly PostImageDTO[] = [];
+
 /**
- * The images attached to a post being written (spec section 11). Each is checked on the client
+ * The images of a post being written, or edited starting from the `saved` ones (spec section
+ * 11). Nothing is sent from here: the changes are staged. Each new file is checked on the client
  * first (`validatePostImageFile`, at most 4); the first file refused becomes `error`, shown
  * inline. Previews are object URLs, released when an image is removed, the images are cleared
  * or the composer unmounts.
  */
-export function useComposerImages() {
-  const [images, setImages] = useState<readonly ComposerImage[]>([]);
+export function useComposerImages(saved: readonly PostImageDTO[] = NO_IMAGES) {
+  const [images, setImages] = useState<readonly ComposerImage[]>(() => saved.map(savedImage));
   const [error, setError] = useState<string | null>(null);
   const nextKey = useRef(0);
   const imagesRef = useRef(images);
@@ -45,12 +60,7 @@ export function useComposerImages() {
     imagesRef.current = images;
   }, [images]);
 
-  useEffect(
-    () => () => {
-      for (const { previewUrl } of imagesRef.current) URL.revokeObjectURL(previewUrl);
-    },
-    [],
-  );
+  useEffect(() => () => releasePreviews(imagesRef.current), []);
 
   function add(files: readonly File[]): void {
     const { accepted, problem } = acceptFiles(files, POST_MAX_IMAGES - images.length);
@@ -69,8 +79,7 @@ export function useComposerImages() {
   }
 
   function remove(key: string): void {
-    const removed = images.find((image) => image.key === key);
-    if (removed) URL.revokeObjectURL(removed.previewUrl);
+    releasePreviews(images.filter((image) => image.key === key));
     setImages((current) => current.filter((image) => image.key !== key));
     setError(null);
   }
@@ -80,7 +89,7 @@ export function useComposerImages() {
   }
 
   function clear(): void {
-    for (const { previewUrl } of images) URL.revokeObjectURL(previewUrl);
+    releasePreviews(images);
     setImages([]);
     setError(null);
   }

@@ -113,7 +113,7 @@ function Tombstone({ postId, isFocused, hasFocusOnMount }: TombstoneProps) {
  * time and larger text instead, and neither its time nor its reply count links to itself.
  *
  * The viewer's own posts and replies can be edited in place (spec 5.2): an editor takes the
- * text's place, and the rest of the card stays. They can also be deleted, after a confirmation.
+ * place of the text and images, and the rest of the card stays. They can also be deleted, after a confirmation.
  */
 export function PostCard({ post: initialPost, isFocused = false, onDeleted }: PostCardProps) {
   const nameId = useId();
@@ -188,7 +188,7 @@ export function PostCard({ post: initialPost, isFocused = false, onDeleted }: Po
             )}
           </div>
         )}
-        <PostImages images={post.images} />
+        {!isEditing && <PostImages images={post.images} />}
 
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
           <ReplyCount postId={post.id} count={post.replyCount} isFocused={isFocused} />

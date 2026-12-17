@@ -67,6 +67,7 @@ export function aPost(overrides: Partial<PostDTO> = {}): PostDTO {
 /** One of a post's images, 800×600 with alt text. Give each image in a post its own `url`. */
 export function aPostImage(overrides: Partial<PostImageDTO> = {}): PostImageDTO {
   return {
+    id: 'image-1',
     url: '/uploads/posts/image-1.webp',
     width: 800,
     height: 600,

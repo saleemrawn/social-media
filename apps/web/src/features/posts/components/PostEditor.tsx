@@ -1,19 +1,19 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { validatePostContent } from '@odin/shared';
 import type { PostDTO } from '@odin/shared';
+import { fieldErrors } from '@/shared/api';
 import { useForm } from '@/shared/hooks/useForm';
 import { Button, notify } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { updatePost } from '../api';
 import { editCopy } from '../editCopy';
+import { useComposerImages } from '../hooks/useComposerImages';
+import { imageChanges } from '../imageChanges';
+import { imageErrorOf } from '../imageErrors';
+import { AddImagesButton } from './AddImagesButton';
 import { CharacterCounter } from './CharacterCounter';
+import { ComposerImages } from './ComposerImages';
 import { TEXT_AREA_CLASSES } from './textAreaClasses';
-
-/** Focuses the text box as the editor opens, ready to add to the end. A stable ref callback. */
-function focusAtEnd(element: HTMLTextAreaElement | null): void {
-  element?.focus();
-  element?.setSelectionRange(element.value.length, element.value.length);
-}
 
 export interface PostEditorProps {
   post: PostDTO;
@@ -23,18 +23,35 @@ export interface PostEditorProps {
 }
 
 /**
- * Edits the text of the viewer's own post or reply, in the card (spec section 11). Save stays
- * disabled until the text is valid and differs from the post's once trimmed, so a post is never
- * marked edited for nothing. The images stay, and with them the text may be empty. A failed save
- * keeps the text: an error about it shows inline, any other as a toast.
+ * Edits the viewer's own post or reply, in the card (spec section 11): its text, and its images,
+ * which can be removed, described and added to. Everything is staged until Save, which sends it
+ * in one request. Save stays disabled until the text is valid (it may be empty while an image
+ * stays) and something differs from the post, so a post is never marked edited for nothing. A
+ * failed save keeps the draft: an error about the text or the images shows inline, any other as
+ * a toast.
  */
 export function PostEditor({ post, onSaved, onCancel }: PostEditorProps) {
   const copy = editCopy(post);
   const id = useId();
-  const ids = { field: `${id}-content`, error: `${id}-error`, counter: `${id}-counter` };
+  const ids = {
+    field: `${id}-content`,
+    error: `${id}-error`,
+    counter: `${id}-counter`,
+    imagesError: `${id}-images-error`,
+  };
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const images = useComposerImages(post.images);
+  const changes = imageChanges(post.images, images.images);
+
+  // The text box takes the focus as the editor opens, ready to add to the end.
+  useEffect(() => {
+    const element = textareaRef.current;
+    element?.focus();
+    element?.setSelectionRange(element.value.length, element.value.length);
+  }, []);
 
   function contentError(content: string): string | null {
-    return validatePostContent(content, { hasImages: post.images.length > 0 });
+    return validatePostContent(content, { hasImages: images.images.length > 0 });
   }
 
   const { fieldProps, handleSubmit, isSubmitting } = useForm({
@@ -44,14 +61,29 @@ export function PostEditor({ post, onSaved, onCancel }: PostEditorProps) {
       return error === null ? {} : { content: error };
     },
     onSubmit: async ({ content }) => {
-      const saved = await updatePost(post.id, { content });
-      notify.success(copy.updated);
-      onSaved(saved);
+      try {
+        const saved = await updatePost(post.id, { content, ...changes.fields }, changes.added);
+        notify.success(copy.updated);
+        onSaved(saved);
+      } catch (failure) {
+        // An error about the images shows with them; useForm handles the rest.
+        const imageError = imageErrorOf(fieldErrors(failure));
+        if (imageError === undefined) throw failure;
+        images.showError(imageError);
+      }
     },
   });
   const { error, value, ...field } = fieldProps('content');
   const canSave =
-    !isSubmitting && contentError(value) === null && value.trim() !== post.content.trim();
+    !isSubmitting &&
+    contentError(value) === null &&
+    (value.trim() !== post.content.trim() || changes.hasChanges);
+
+  function handleRemove(key: string): void {
+    images.remove(key);
+    // Its buttons are gone; keep the keyboard in the editor.
+    textareaRef.current?.focus();
+  }
 
   return (
     <form
@@ -65,7 +97,7 @@ export function PostEditor({ post, onSaved, onCancel }: PostEditorProps) {
       </label>
       <textarea
         {...field}
-        ref={focusAtEnd}
+        ref={textareaRef}
         id={ids.field}
         rows={2}
         value={value}
@@ -80,8 +112,23 @@ export function PostEditor({ post, onSaved, onCancel }: PostEditorProps) {
           {error}
         </p>
       )}
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <CharacterCounter id={ids.counter} content={value} />
+      <ComposerImages
+        images={images.images}
+        error={images.error}
+        errorId={ids.imagesError}
+        isDisabled={isSubmitting}
+        onRemove={handleRemove}
+        onDescribe={images.setAlt}
+      />
+      <div className="mt-3 flex items-center gap-2">
+        <AddImagesButton
+          isDisabled={isSubmitting || images.isFull}
+          describedBy={images.error === null ? undefined : ids.imagesError}
+          onAdd={images.add}
+        />
+        <div className="ml-auto">
+          <CharacterCounter id={ids.counter} content={value} />
+        </div>
         <Button variant="ghost" size="sm" disabled={isSubmitting} onClick={onCancel}>
           Cancel
         </Button>

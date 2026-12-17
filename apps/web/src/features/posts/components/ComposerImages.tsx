@@ -16,6 +16,9 @@ const CHECK_ICON_SIZE = 12;
 
 export interface ComposerImagesProps {
   images: readonly ComposerImage[];
+  /** About the images, e.g. a file that was refused; shown below them. */
+  error: string | null;
+  errorId: string;
   /** While the post is being sent: nothing can change. */
   isDisabled: boolean;
   onRemove: (key: string) => void;
@@ -23,11 +26,18 @@ export interface ComposerImagesProps {
 }
 
 /**
- * The images attached to the post being written (spec section 11): a thumbnail each, with
+ * The images of the post being written or edited (spec section 11): a thumbnail each, with
  * "Remove image N" and an Alt button that opens the description dialog. A described image's
- * thumbnail carries its alt text and a check on its Alt button.
+ * thumbnail carries its alt text and a check on its Alt button. An error about them shows below.
  */
-export function ComposerImages({ images, isDisabled, onRemove, onDescribe }: ComposerImagesProps) {
+export function ComposerImages({
+  images,
+  error,
+  errorId,
+  isDisabled,
+  onRemove,
+  onDescribe,
+}: ComposerImagesProps) {
   const [describing, setDescribing] = useState<string | null>(null);
   const returnFocusTo = useRef<HTMLElement | null>(null);
 
@@ -39,46 +49,52 @@ export function ComposerImages({ images, isDisabled, onRemove, onDescribe }: Com
     returnFocusTo.current = null;
   }, [describing]);
 
-  if (images.length === 0) return null;
   const index = images.findIndex((image) => image.key === describing);
 
   return (
     <>
-      <ul aria-label="Attached images" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {images.map((image, position) => (
-          <li
-            key={image.key}
-            className="relative aspect-square overflow-hidden rounded-xl border border-line bg-canvas"
-          >
-            <img src={image.previewUrl} alt={image.alt} className="size-full object-cover" />
-            <button
-              type="button"
-              aria-label={`Remove image ${position + 1}`}
-              disabled={isDisabled}
-              onClick={() => onRemove(image.key)}
-              className={classNames(OVERLAY_BUTTON, 'top-1.5 right-1.5 size-7')}
+      {images.length > 0 && (
+        <ul aria-label="Attached images" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {images.map((image, position) => (
+            <li
+              key={image.key}
+              className="relative aspect-square overflow-hidden rounded-xl border border-line bg-canvas"
             >
-              <Icon icon={X} size={REMOVE_ICON_SIZE} />
-            </button>
-            <button
-              type="button"
-              aria-label={`Alt text for image ${position + 1}`}
-              disabled={isDisabled}
-              onClick={(event) => {
-                returnFocusTo.current = event.currentTarget;
-                setDescribing(image.key);
-              }}
-              className={classNames(
-                OVERLAY_BUTTON,
-                'bottom-1.5 left-1.5 px-2 py-0.5 text-xs font-semibold',
-              )}
-            >
-              {image.alt !== '' && <Icon icon={Check} size={CHECK_ICON_SIZE} />}
-              Alt
-            </button>
-          </li>
-        ))}
-      </ul>
+              <img src={image.previewUrl} alt={image.alt} className="size-full object-cover" />
+              <button
+                type="button"
+                aria-label={`Remove image ${position + 1}`}
+                disabled={isDisabled}
+                onClick={() => onRemove(image.key)}
+                className={classNames(OVERLAY_BUTTON, 'top-1.5 right-1.5 size-7')}
+              >
+                <Icon icon={X} size={REMOVE_ICON_SIZE} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Alt text for image ${position + 1}`}
+                disabled={isDisabled}
+                onClick={(event) => {
+                  returnFocusTo.current = event.currentTarget;
+                  setDescribing(image.key);
+                }}
+                className={classNames(
+                  OVERLAY_BUTTON,
+                  'bottom-1.5 left-1.5 px-2 py-0.5 text-xs font-semibold',
+                )}
+              >
+                {image.alt !== '' && <Icon icon={Check} size={CHECK_ICON_SIZE} />}
+                Alt
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error !== null && (
+        <p id={errorId} role="alert" className="mt-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
       <AltTextModal
         image={images[index] ?? null}
         number={index + 1}

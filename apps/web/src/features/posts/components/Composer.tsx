@@ -1,24 +1,19 @@
-import { ImagePlus } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
-import {
-  IMAGE_MIME_TYPES,
-  POST_IMAGE_ALT_FIELD,
-  POST_IMAGES_FIELD,
-  validatePostContent,
-} from '@odin/shared';
+import type { FormEvent } from 'react';
+import { validatePostContent } from '@odin/shared';
 import type { PostDTO } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
 import { fieldErrors } from '@/shared/api';
-import { Avatar, Button, CARD, Icon, notify } from '@/shared/ui';
+import { Avatar, Button, CARD, notify } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { createPost } from '../api';
 import { useComposerImages } from '../hooks/useComposerImages';
+import { imageChanges } from '../imageChanges';
+import { imageErrorOf } from '../imageErrors';
+import { AddImagesButton } from './AddImagesButton';
 import { CharacterCounter } from './CharacterCounter';
 import { ComposerImages } from './ComposerImages';
 import { TEXT_AREA_CLASSES } from './textAreaClasses';
-
-const ACCEPTED_IMAGES = IMAGE_MIME_TYPES.join(',');
 
 export interface ComposerProps {
   /** Called with the published post, e.g. to show it at the top of the feed. */
@@ -56,12 +51,6 @@ function replyCopy(username: string): ComposerCopy {
   };
 }
 
-/** A server error about the images or their alt text (spec section 9), shown with the images. */
-function imageErrorOf(errors: Readonly<Record<string, string>>): string | undefined {
-  const altError = Object.entries(errors).find(([field]) => field.startsWith(POST_IMAGE_ALT_FIELD));
-  return errors[POST_IMAGES_FIELD] ?? altError?.[1];
-}
-
 /**
  * Writes a new top-level post, or with `replyTo` a reply (spec section 11). The counter measures
  * the trimmed text in code points, as the API does, and the submit button stays disabled until
@@ -77,7 +66,6 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const images = useComposerImages();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const ids = {
     field: `${id}-content`,
@@ -103,7 +91,7 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
     try {
       const post = await createPost(
         replyTo === undefined ? { content } : { content, parentId: replyTo.id },
-        images.images.map(({ file, alt }) => ({ file, alt })),
+        imageChanges([], images.images).added,
       );
       setContent('');
       images.clear();
@@ -130,13 +118,6 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
     } else {
       notify.fromApiError(failure);
     }
-  }
-
-  function handleFiles(event: ChangeEvent<HTMLInputElement>): void {
-    const files = [...(event.target.files ?? [])];
-    // Cleared, so picking the same file again (e.g. after removing it) still fires a change.
-    event.target.value = '';
-    images.add(files);
   }
 
   function handleRemove(key: string): void {
@@ -187,40 +168,18 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
         )}
         <ComposerImages
           images={images.images}
+          error={images.error}
+          errorId={ids.imagesError}
           isDisabled={isSubmitting}
           onRemove={handleRemove}
           onDescribe={images.setAlt}
         />
-        {images.error !== null && (
-          <p id={ids.imagesError} role="alert" className="mt-2 text-sm text-danger">
-            {images.error}
-          </p>
-        )}
         <div className="mt-2 flex items-center justify-between gap-3">
-          <div>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Add images"
-              aria-describedby={images.error === null ? undefined : ids.imagesError}
-              disabled={!canAddImages}
-              onClick={() => fileInputRef.current?.click()}
-              className="text-accent"
-            >
-              <Icon icon={ImagePlus} />
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ACCEPTED_IMAGES}
-              aria-label="Choose images"
-              tabIndex={-1}
-              className="hidden"
-              disabled={!canAddImages}
-              onChange={handleFiles}
-            />
-          </div>
+          <AddImagesButton
+            isDisabled={!canAddImages}
+            describedBy={images.error === null ? undefined : ids.imagesError}
+            onAdd={images.add}
+          />
           <div className="flex items-center gap-3">
             <CharacterCounter id={ids.counter} content={content} />
             <Button type="submit" disabled={!canPost} isLoading={isSubmitting}>

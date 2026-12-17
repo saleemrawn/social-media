@@ -3,12 +3,12 @@ import type { PostDTO } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
 
 /** What an edit changes (spec 5.2). Everything else about the post stays. */
-type PostEdit = Pick<PostDTO, 'content' | 'editedAt'>;
+type PostEdit = Pick<PostDTO, 'content' | 'images' | 'editedAt'>;
 
 /**
  * Editing one post in place: whether the viewer may change it, i.e. edit or delete it (only its
  * author, and never a deleted post), whether the editor is open, and the post with its saved
- * edit. Only the text and `editedAt` are taken from the answer, since the card's reply count can
+ * edit. Only the text, the images and `editedAt` are taken from the answer, since the card's reply count can
  * move meanwhile and its likes are held by the like button. When the editor closes, the focus
  * returns to the Edit button.
  */
@@ -35,8 +35,8 @@ export function usePostEdit(post: PostDTO) {
     setIsEditing(false);
   }
 
-  function applyEdit({ content, editedAt }: PostEdit): void {
-    setEdit({ content, editedAt });
+  function applyEdit({ content, images, editedAt }: PostEdit): void {
+    setEdit({ content, images, editedAt });
     cancelEditing();
   }
 

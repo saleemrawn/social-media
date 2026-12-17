@@ -263,26 +263,51 @@ describe('PostCard', () => {
       expect(within(card).getByRole('textbox', { name: 'Post text' })).toHaveValue('Before');
     });
 
-    test('keeps the images, the reply count and a like made before the edit', async () => {
+    test('keeps the reply count and a like made before the edit', async () => {
       server.use(
         http.post('/api/posts/p1/like', () =>
           HttpResponse.json<LikeResponse>({ likeCount: 1, likedByMe: true }),
         ),
       );
       acceptEdits({ replyCount: 0 });
-      const card = renderCard(ownPost({ images: [aPostImage()], replyCount: 2 }));
+      const card = renderCard(ownPost({ replyCount: 2 }));
 
       await userEvent.click(within(card).getByRole('button', { name: 'Like, 0 likes' }));
       await editTo(card, 'After');
-      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
       await userEvent.click(within(card).getByRole('button', { name: 'Save' }));
 
       expect(await within(card).findByText('After')).toBeInTheDocument();
-      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
       expect(within(card).getByRole('link', { name: '2 replies' })).toBeInTheDocument();
       expect(
         within(card).getByRole('button', { name: 'Like, 1 like', pressed: true }),
       ).toBeInTheDocument();
+    });
+
+    test('shows the images in the editor instead of the grid, then the saved ones', async () => {
+      const [first, second] = [
+        aPostImage({ id: 'i1', url: '/1.webp' }),
+        aPostImage({ id: 'i2', url: '/2.webp', alt: 'A second fox' }),
+      ];
+      acceptEdits({ images: [second] });
+      const card = renderCard(ownPost({ images: [first, second] }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit post' }));
+      expect(within(card).queryByRole('group', { name: '2 images' })).not.toBeInTheDocument();
+      await userEvent.click(within(card).getByRole('button', { name: 'Remove image 1' }));
+      await userEvent.click(within(card).getByRole('button', { name: 'Save' }));
+
+      const grid = await within(card).findByRole('group', { name: '1 image' });
+      expect(within(grid).getByRole('img', { name: 'A second fox' })).toBeInTheDocument();
+    });
+
+    test('brings the removed images back on Cancel', async () => {
+      const card = renderCard(ownPost({ images: [aPostImage()] }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit post' }));
+      await userEvent.click(within(card).getByRole('button', { name: 'Remove image 1' }));
+      await userEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+
+      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
     });
 
     test('does not take the focus when a card first appears', () => {
