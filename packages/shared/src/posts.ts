@@ -11,6 +11,9 @@ export const POST_IMAGE_MAX_BYTES = 5 * BYTES_PER_MB;
 export const POST_IMAGES_FIELD = 'images';
 /** The multipart text fields holding each image's alt text: `alt[0]` for the first image… */
 export const POST_IMAGE_ALT_FIELD = 'alt';
+/** PATCH /posts/:id fields for the images already on the post: ids to remove, and new alt text. */
+export const POST_REMOVE_IMAGES_FIELD = 'removeImages';
+export const POST_DESCRIBE_IMAGES_FIELD = 'describeImages';
 /** Longest alt text, measured in code points after trimming. */
 export const POST_IMAGE_ALT_MAX_LENGTH = 1000;
 
@@ -31,9 +34,21 @@ export interface CreatePostRequest {
   parentId?: string;
 }
 
-/** PATCH /posts/:id */
+/** New alt text for an image already on the post. */
+export interface DescribeImageRequest {
+  id: string;
+  alt: string;
+}
+
+/**
+ * PATCH /posts/:id. New images go along as files, as in POST /posts (spec section 9). Images that
+ * no field names stay as they are.
+ */
 export interface UpdatePostRequest {
   content: string;
+  /** The ids of the images to remove. */
+  removeImages?: string[];
+  describeImages?: DescribeImageRequest[];
 }
 
 /**

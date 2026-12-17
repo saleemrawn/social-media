@@ -42,6 +42,8 @@ export interface AuthResponse {
 
 /** One of a post's images (spec section 7), in the post's order. */
 export interface PostImageDTO {
+  /** Names the image in an edit (`PATCH /posts/:id`). */
+  id: string;
   /** The public URL: `/uploads/…` with the local storage driver, else the bucket's. */
   url: string;
   width: number;
