@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import type { PostDTO, ThreadPost } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
+import { useGoBack } from '@/shared/hooks/useGoBack';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
 import { Button, CARD, EmptyState, PagedList, PageHeader, Spinner } from '@/shared/ui';
@@ -39,6 +40,9 @@ function ThreadError({ onRetry }: { onRetry: () => void }) {
  * One post's thread. Keyed by the post id, so focusing another post starts afresh. The thread
  * and the first page of replies load in parallel. A live focused post gets a reply box, and a
  * published reply goes to the top of the replies.
+ *
+ * A post the viewer deletes here stays as a tombstone while it has replies, as it does on the
+ * server (spec 5.2). Without any, a reply leaves the list, and the focused post its page.
  */
 function Thread({ postId }: { postId: string }) {
   const thread = useResource(
@@ -51,14 +55,26 @@ function Thread({ postId }: { postId: string }) {
     ),
   );
   const focusedRef = useRef<HTMLDivElement>(null);
-  // Replies published here, added to the focused post's count until the thread is reloaded.
-  const [addedReplies, setAddedReplies] = useState(0);
+  const goBack = useGoBack();
+  // Replies published less those deleted here, on top of the focused post's count as loaded.
+  const [replyCountChange, setReplyCountChange] = useState(0);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const replyCount = Math.max(0, (thread.data?.post.replyCount ?? 0) + replyCountChange);
   const hasAncestors = (thread.data?.ancestors.length ?? 0) > 0;
 
   // With earlier posts above it, the focused post would start off-screen.
   useEffect(() => {
     if (hasAncestors) focusedRef.current?.scrollIntoView({ block: 'start' });
   }, [hasAncestors]);
+
+  // A listed tombstone isn't counted, but it has a live reply below it, so the post stays too.
+  const leaveUnlessReplied = useEffectEvent(() => {
+    if (replyCount === 0 && replies.items.length === 0) goBack();
+  });
+  // In an effect, so it never runs once the viewer has left while the delete was in flight.
+  useEffect(() => {
+    if (isDeleted) leaveUnlessReplied();
+  }, [isDeleted]);
 
   if (thread.status === 'loading') {
     return (
@@ -81,7 +97,12 @@ function Thread({ postId }: { postId: string }) {
 
   function handleReplied(reply: PostDTO): void {
     replies.prepend(reply);
-    setAddedReplies((count) => count + 1);
+    setReplyCountChange((change) => change + 1);
+  }
+
+  function handleReplyDeleted(reply: PostDTO): void {
+    setReplyCountChange((change) => change - 1);
+    if (reply.replyCount === 0) replies.remove(reply.id);
   }
 
   return (
@@ -100,10 +121,10 @@ function Thread({ postId }: { postId: string }) {
         ref={focusedRef}
         className={classNames(CARD, 'mb-2.5 scroll-mt-14 ring-2 ring-accent/40 md:scroll-mt-2')}
       >
-        <PostCard post={{ ...post, replyCount: post.replyCount + addedReplies }} isFocused />
+        <PostCard post={{ ...post, replyCount }} isFocused onDeleted={() => setIsDeleted(true)} />
       </div>
       {/* A deleted post takes no replies (spec 5.2). */}
-      {!post.deleted && (
+      {!post.deleted && !isDeleted && (
         <>
           <hr className="my-4 border-line" />
           <Composer
@@ -115,7 +136,7 @@ function Thread({ postId }: { postId: string }) {
       <PagedList<ThreadPost>
         list={replies}
         label="Replies"
-        renderItem={(reply) => <ThreadPostCard post={reply} />}
+        renderItem={(reply) => <ThreadPostCard post={reply} onDeleted={handleReplyDeleted} />}
         empty={<EmptyState title="No replies yet">Replies to this post show up here.</EmptyState>}
         messages={REPLIES_MESSAGES}
       />

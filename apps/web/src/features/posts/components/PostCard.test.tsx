@@ -1,8 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { LikeResponse, PostDTO, UpdatePostRequest } from '@odin/shared';
 import { Providers } from '@/app/Providers';
 import { setSession } from '@/shared/api';
@@ -16,6 +16,7 @@ import {
 } from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
 import { PostCard } from './PostCard';
+import type { PostCardProps } from './PostCard';
 
 const MINUTE_MS = 60_000;
 
@@ -23,12 +24,15 @@ function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * MINUTE_MS).toISOString();
 }
 
-function renderCard(post: PostDTO, { isFocused = false } = {}) {
+function renderCard(
+  post: PostDTO,
+  { isFocused = false, onDeleted }: Omit<PostCardProps, 'post'> = {},
+) {
   setSession(anAuthResponse());
   render(
     <Providers>
       <MemoryRouter>
-        <PostCard post={post} isFocused={isFocused} />
+        <PostCard post={post} isFocused={isFocused} onDeleted={onDeleted} />
       </MemoryRouter>
     </Providers>,
   );
@@ -285,6 +289,143 @@ describe('PostCard', () => {
       renderCard(ownPost());
 
       expect(document.body).toHaveFocus();
+    });
+  });
+
+  describe('deleting', () => {
+    /** One of the viewer's own posts: the signed-in user is Alice. */
+    const ownPost = (overrides: Partial<PostDTO> = {}) =>
+      aPost({ id: 'p1', author: aCurrentUser(), content: 'Regrettable', ...overrides });
+
+    /** Answers `DELETE /posts/p1` with `respond`, counting the requests. */
+    function serveDelete(respond: () => Response | Promise<Response>) {
+      const calls = { count: 0 };
+      server.use(
+        http.delete('/api/posts/p1', () => {
+          calls.count += 1;
+          return respond();
+        }),
+      );
+      return calls;
+    }
+
+    const noContent = () => new HttpResponse(null, { status: 204 });
+
+    async function confirmDelete(name = 'Delete post') {
+      await userEvent.click(screen.getByRole('button', { name }));
+      const dialog = screen.getByRole('dialog', { name: `${name}?` });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    }
+
+    test("offers to delete only the viewer's own posts", () => {
+      renderCard(aPost());
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+      cleanup();
+      renderCard(ownPost());
+      expect(screen.getByRole('button', { name: 'Delete post' })).toBeInTheDocument();
+    });
+
+    test('is not offered while the post is being edited', async () => {
+      const card = renderCard(ownPost());
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit post' }));
+
+      expect(within(card).queryByRole('button', { name: 'Delete post' })).not.toBeInTheDocument();
+    });
+
+    test('turns the card into a focused tombstone once confirmed', async () => {
+      const calls = serveDelete(noContent);
+      renderCard(ownPost({ images: [aPostImage()] }));
+
+      await confirmDelete();
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      const tombstone = screen.getByRole('article', { name: 'Deleted post' });
+      expect(tombstone).toHaveFocus();
+      expect(tombstone).not.toHaveTextContent('Regrettable');
+      expect(calls.count).toBe(1);
+    });
+
+    test('tells a list that shows it, with the post', async () => {
+      serveDelete(noContent);
+      const onDeleted = vi.fn();
+      renderCard(ownPost({ replyCount: 2 }), { onDeleted });
+
+      await confirmDelete();
+
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+      expect(onDeleted).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', replyCount: 2 }));
+    });
+
+    test('speaks of a reply when it deletes one', async () => {
+      serveDelete(noContent);
+      renderCard(ownPost({ parentId: 'p0' }));
+
+      await confirmDelete('Delete reply');
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+    });
+
+    test('deletes nothing when the confirmation is cancelled', async () => {
+      const calls = serveDelete(noContent);
+      const card = renderCard(ownPost());
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Delete post' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+      );
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(within(card).getByText('Regrettable')).toBeInTheDocument();
+      expect(calls.count).toBe(0);
+    });
+
+    test('treats a post that is already gone as deleted', async () => {
+      serveDelete(() => apiError(404, 'NOT_FOUND', 'Post not found'));
+      renderCard(ownPost());
+
+      await confirmDelete();
+
+      expect(await screen.findByRole('article', { name: 'Deleted post' })).toBeInTheDocument();
+      expect(screen.queryByText('Post not found')).not.toBeInTheDocument();
+    });
+
+    test('keeps the post and shows a toast when deleting fails', async () => {
+      serveDelete(() => apiError(500, 'INTERNAL_ERROR', 'Something went wrong'));
+      const onDeleted = vi.fn();
+      const card = renderCard(ownPost(), { onDeleted });
+
+      await confirmDelete();
+
+      expect(await screen.findByText('Something went wrong')).toBeVisible();
+      expect(within(card).getByText('Regrettable')).toBeInTheDocument();
+      expect(onDeleted).not.toHaveBeenCalled();
+      expect(within(card).getByRole('button', { name: 'Delete post' })).toHaveAttribute(
+        'aria-disabled',
+        'false',
+      );
+    });
+
+    test('does not ask again while the delete is in flight', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const calls = serveDelete(async () => {
+        await released;
+        return noContent();
+      });
+      renderCard(ownPost());
+      await confirmDelete();
+
+      const button = screen.getByRole('button', { name: 'Delete post' });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(button);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      release();
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      expect(calls.count).toBe(1);
     });
   });
 

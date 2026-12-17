@@ -200,6 +200,56 @@ describe('usePaginatedList', () => {
     expect(result.current.items).toEqual([item('b'), item('new'), item('a')]);
   });
 
+  describe('remove', () => {
+    async function renderLoaded(ids: string[], nextCursor: string | null = null) {
+      const { fetchPage, calls } = manualFetcher();
+      const { result } = renderHook(() => usePaginatedList(fetchPage));
+      await settle(() => calls[0]!.resolve(page(ids, nextCursor)));
+      return { result, calls };
+    }
+
+    test('drops the item and names the one that took its place', async () => {
+      const { result } = await renderLoaded(['a', 'b', 'c']);
+      expect(result.current.removal).toBeNull();
+
+      act(() => result.current.remove('b'));
+
+      expect(result.current.items).toEqual([item('a'), item('c')]);
+      expect(result.current.removal).toEqual({ neighbourId: 'c' });
+    });
+
+    test('names the new last item when the last one goes, and nothing once it is empty', async () => {
+      const { result } = await renderLoaded(['a', 'b']);
+
+      act(() => result.current.remove('b'));
+      expect(result.current.removal).toEqual({ neighbourId: 'a' });
+      act(() => result.current.remove('a'));
+
+      expect(result.current.items).toEqual([]);
+      expect(result.current.removal).toEqual({ neighbourId: null });
+    });
+
+    test('ignores an item it does not have', async () => {
+      const { result } = await renderLoaded(['a']);
+
+      act(() => result.current.remove('z'));
+
+      expect(result.current.items).toEqual([item('a')]);
+      expect(result.current.removal).toBeNull();
+    });
+
+    test('still loads the next page afterwards', async () => {
+      const { result, calls } = await renderLoaded(['a'], 'c1');
+
+      act(() => result.current.remove('a'));
+      act(() => result.current.loadMore());
+      await settle(() => calls[1]!.resolve(page(['b'])));
+
+      expect(calls[1]!.cursor).toBe('c1');
+      expect(result.current.items).toEqual([item('b')]);
+    });
+  });
+
   test('never lists an item twice when a page repeats one already shown', async () => {
     const { fetchPage, calls } = manualFetcher();
     const { result } = renderHook(() => usePaginatedList(fetchPage));

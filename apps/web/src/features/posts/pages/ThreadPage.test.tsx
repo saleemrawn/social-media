@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -404,6 +404,155 @@ describe('ThreadPage', () => {
 
       await within(await findReplies()).findByText('First reply');
       expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('deleting', () => {
+    const mine = { author: aCurrentUser() };
+
+    function acceptDeletes() {
+      server.use(http.delete('/api/posts/:id', () => new HttpResponse(null, { status: 204 })));
+    }
+
+    async function deleteIn(container: HTMLElement, name: string) {
+      await userEvent.click(within(container).getByRole('button', { name }));
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+    }
+
+    const focusedCard = () => focused() ?? document.body;
+
+    test('removes a reply without replies and takes it off the count', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: { ...FOCUSED, replyCount: 2 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([{ ...REPLY, ...mine }, SECOND_REPLY]) } });
+      await renderThread();
+      await within(await findReplies()).findByText('First reply');
+
+      await deleteIn(replies(), 'Delete reply');
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+      expect(texts(replies())).toEqual([expect.stringContaining('Second reply')]);
+      expect(within(focusedCard()).getByText('1 reply')).toBeInTheDocument();
+    });
+
+    test('keeps a reply with replies as a tombstone, off the count', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: { ...FOCUSED, replyCount: 2 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([{ ...REPLY, ...mine, replyCount: 1 }, SECOND_REPLY]) } });
+      await renderThread();
+      await within(await findReplies()).findByText('First reply');
+
+      await deleteIn(replies(), 'Delete reply');
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+      expect(texts(replies())).toEqual([
+        expect.stringContaining('This post was deleted'),
+        expect.stringContaining('Second reply'),
+      ]);
+      expect(within(focusedCard()).getByText('1 reply')).toBeInTheDocument();
+    });
+
+    test('turns a deleted ancestor into a tombstone', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: FOCUSED, ancestors: [{ ...ROOT, ...mine }] } });
+      serveReplies({ p2: { '': page([]) } });
+      await renderThread();
+      await screen.findByText('Focused post');
+
+      await deleteIn(earlier(), 'Delete post');
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      expect(texts(earlier())).toEqual([expect.stringContaining('This post was deleted')]);
+      expect(focused()).toHaveTextContent('Focused post');
+    });
+
+    test('keeps the focused post as a tombstone, without a reply box, while it has replies', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: { ...FOCUSED, ...mine, replyCount: 1 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([REPLY]) } });
+      const { router } = await renderThread();
+      await within(await findReplies()).findByText('First reply');
+
+      await deleteIn(focusedCard(), 'Delete reply');
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+      expect(focused()).toHaveTextContent('This post was deleted');
+      expect(focused()).toHaveFocus();
+      expect(texts(replies())).toEqual([expect.stringContaining('First reply')]);
+      expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/post/p2');
+    });
+
+    test('keeps the focused post while its only reply is a tombstone with replies of its own', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: { ...FOCUSED, ...mine, replyCount: 0 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([aTombstone({ id: 'd1', parentId: 'p2' })]) } });
+      const { router } = await renderThread();
+      await within(await findReplies()).findByText('This post was deleted');
+
+      await deleteIn(focusedCard(), 'Delete reply');
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+      expect(router.state.location.pathname).toBe('/post/p2');
+    });
+
+    test('goes back to the previous page when the focused post had no replies', async () => {
+      acceptDeletes();
+      serveThreads({
+        p1: { post: ROOT, ancestors: [] },
+        p3: { post: { ...REPLY, ...mine }, ancestors: [ROOT] },
+      });
+      serveReplies({ p1: { '': page([]) }, p3: { '': page([]) } });
+      const { router } = await renderThread('/post/p1');
+      await screen.findByText('Root post');
+      await act(() => router.navigate('/post/p3'));
+      await screen.findByText('First reply');
+
+      await deleteIn(focusedCard(), 'Delete reply');
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/post/p1'));
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+    });
+
+    test('stays on the page the viewer moved to while the delete was in flight', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server.use(
+        http.delete('/api/posts/p3', async () => {
+          await released;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      serveThreads({
+        p1: { post: ROOT, ancestors: [] },
+        p3: { post: { ...REPLY, ...mine }, ancestors: [ROOT] },
+      });
+      serveReplies({ p1: { '': page([]) }, p3: { '': page([]) } });
+      const { router } = await renderThread('/post/p3');
+      await screen.findByText('First reply');
+      await deleteIn(focusedCard(), 'Delete reply');
+
+      await act(() => router.navigate('/post/p1'));
+      release();
+
+      expect(await screen.findByText('Reply deleted')).toBeVisible();
+      expect(router.state.location.pathname).toBe('/post/p1');
+    });
+
+    test('goes home when such a post was opened directly', async () => {
+      acceptDeletes();
+      serveThreads({ p2: { post: { ...FOCUSED, ...mine }, ancestors: [] } });
+      serveReplies({ p2: { '': page([]) } });
+      const { router } = await renderThread();
+      await screen.findByText('Focused post');
+
+      await deleteIn(focusedCard(), 'Delete reply');
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     });
   });
 

@@ -1,4 +1,4 @@
-import type { ThreadPost, UnavailablePost } from '@odin/shared';
+import type { PostDTO, ThreadPost, UnavailablePost } from '@odin/shared';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostCard } from './PostCard';
 
@@ -15,10 +15,20 @@ function UnavailablePostCard() {
   );
 }
 
+export interface ThreadPostCardProps {
+  post: ThreadPost;
+  /** Called once the viewer has deleted the post, which shows as a tombstone from then on. */
+  onDeleted?: (post: PostDTO) => void;
+}
+
 /**
  * An entry in a thread (spec 5.1, 5.2): a placeholder for a post the viewer can't see,
  * otherwise a `PostCard`, which shows a deleted post as a tombstone.
  */
-export function ThreadPostCard({ post }: { post: ThreadPost }) {
-  return isUnavailable(post) ? <UnavailablePostCard /> : <PostCard post={post} />;
+export function ThreadPostCard({ post, onDeleted }: ThreadPostCardProps) {
+  return isUnavailable(post) ? (
+    <UnavailablePostCard />
+  ) : (
+    <PostCard post={post} onDeleted={onDeleted} />
+  );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { PaginatedList } from '@/shared/hooks/usePaginatedList';
 import { classNames } from '@/shared/utils/classNames';
@@ -86,7 +86,8 @@ function itemAfter<T extends { id: string }>(items: readonly T[], afterId: strin
  * state applies (first-page spinner or error, the empty state), and a View more button that
  * loads the next page. The first item of a batch it loads takes the focus, so keyboard and
  * screen reader users land on the new content, even once the button is gone. A failed later
- * page keeps the list and offers a retry in the button's place.
+ * page keeps the list and offers a retry in the button's place. When an item is removed, the
+ * one that took its place gets the focus, or the region once nothing is left.
  */
 export function PagedList<T extends { id: string }>({
   list,
@@ -108,6 +109,20 @@ export function PagedList<T extends { id: string }>({
     element.focus();
   }, []);
 
+  const { removal } = list;
+  const regionRef = useRef<HTMLElement>(null);
+  const itemsRef = useRef<HTMLUListElement>(null);
+
+  const focusAfterRemoval = useEffectEvent((neighbourId: string | null) => {
+    const index = list.items.findIndex((item) => item.id === neighbourId);
+    const neighbour = itemsRef.current?.children.item(index);
+    (neighbour instanceof HTMLElement ? neighbour : regionRef.current)?.focus();
+  });
+  // Only a new removal moves the focus, not a later change to the items.
+  useEffect(() => {
+    if (removal !== null) focusAfterRemoval(removal.neighbourId);
+  }, [removal]);
+
   function viewMore(): void {
     shouldFocusRef.current = true;
     setLastIdBeforeLoad(list.items.at(-1)?.id ?? null);
@@ -115,15 +130,21 @@ export function PagedList<T extends { id: string }>({
   }
 
   return (
-    <section aria-label={label} aria-busy={list.status === 'loading' || list.isLoadingMore}>
+    <section
+      ref={regionRef}
+      aria-label={label}
+      aria-busy={list.status === 'loading' || list.isLoadingMore}
+      tabIndex={removal?.neighbourId === null ? -1 : undefined}
+      className={ITEM_FOCUS_CLASSES.cards}
+    >
       {/* An item added before the first page arrives sits above the states below. */}
       {list.items.length > 0 && (
-        <ul className={LIST_CLASSES[layout]}>
+        <ul ref={itemsRef} className={LIST_CLASSES[layout]}>
           {list.items.map((item) =>
-            item.id === firstNewId ? (
+            item.id === firstNewId || item.id === removal?.neighbourId ? (
               <li
                 key={item.id}
-                ref={focusFirstNew}
+                ref={item.id === firstNewId ? focusFirstNew : undefined}
                 tabIndex={-1}
                 className={classNames(ITEM_CLASSES[layout], ITEM_FOCUS_CLASSES[layout])}
               >
@@ -143,7 +164,7 @@ export function PagedList<T extends { id: string }>({
         </div>
       )}
       {list.status === 'error' && <LoadError message={messages.error} onRetry={list.retry} />}
-      {list.status === 'ready' && list.items.length === 0 && empty}
+      {list.status === 'ready' && list.items.length === 0 && !list.hasMore && empty}
       {list.hasMore && !list.hasLoadMoreFailed && (
         <div className="flex justify-center px-4 py-4">
           <Button variant="secondary" size="sm" isLoading={list.isLoadingMore} onClick={viewMore}>

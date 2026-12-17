@@ -9,6 +9,12 @@ export type ListStatus = 'loading' | 'ready' | 'error';
 /** What `usePaginatedList` returns, e.g. for a component that renders the list. */
 export type PaginatedList<T extends { id: string }> = ReturnType<typeof usePaginatedList<T>>;
 
+/** An item just removed: where the list closed up. A new object for each removal. */
+export interface ListRemoval {
+  /** The item that took its place, or the new last one; null once the list is empty. */
+  neighbourId: string | null;
+}
+
 interface ListState<T> {
   items: readonly T[];
   nextCursor: string | null;
@@ -18,6 +24,8 @@ interface ListState<T> {
   error: unknown;
   isLoadingMore: boolean;
   hasLoadMoreFailed: boolean;
+  /** The latest `remove`, so the list can move the focus off the item that went. */
+  removal: ListRemoval | null;
 }
 
 const INITIAL_STATE: ListState<never> = {
@@ -27,6 +35,7 @@ const INITIAL_STATE: ListState<never> = {
   error: null,
   isLoadingMore: false,
   hasLoadMoreFailed: false,
+  removal: null,
 };
 
 /** `current` followed by the items of `next` it doesn't already have. */
@@ -35,12 +44,20 @@ function appendUnique<T extends { id: string }>(current: readonly T[], next: rea
   return [...current, ...next.filter((item) => !seen.has(item.id))];
 }
 
+function withoutItem<T extends { id: string }>(state: ListState<T>, id: string): ListState<T> {
+  const index = state.items.findIndex((item) => item.id === id);
+  if (index === -1) return state;
+  const items = state.items.filter((item) => item.id !== id);
+  const neighbour = items[index] ?? items.at(-1);
+  return { ...state, items, removal: { neighbourId: neighbour?.id ?? null } };
+}
+
 /**
  * A cursor-paginated list (spec section 11): loads the first page on mount, then appends the
  * next page on `loadMore` (`PagedList`'s View more button). Requests in flight are aborted on
  * unmount, so StrictMode's double mount and leaving the page are both safe. Items are unique
  * by id: `prepend` (a post just published) moves an existing copy to the top, and a later
- * page never adds one twice. `reload` starts over from the first page.
+ * page never adds one twice. `remove` drops one (a post just deleted). `reload` starts over from the first page.
  */
 export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetcher<T>) {
   const [state, setState] = useState<ListState<T>>(INITIAL_STATE);
@@ -128,6 +145,10 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
     }));
   }
 
+  function remove(id: string): void {
+    setState((current) => withoutItem(current, id));
+  }
+
   return {
     items: state.items,
     status: state.status,
@@ -139,5 +160,7 @@ export function usePaginatedList<T extends { id: string }>(fetchPage: PageFetche
     retry,
     reload,
     prepend,
+    remove,
+    removal: state.removal,
   };
 }

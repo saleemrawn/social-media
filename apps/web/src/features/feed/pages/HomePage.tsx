@@ -47,7 +47,7 @@ export function HomePage() {
       <PagedList
         list={feed}
         label="Feed"
-        renderItem={(post) => <PostCard post={post} />}
+        renderItem={(post) => <PostCard post={post} onDeleted={({ id }) => feed.remove(id)} />}
         empty={
           <EmptyState title="Your feed is empty">Follow a few people to fill your feed.</EmptyState>
         }

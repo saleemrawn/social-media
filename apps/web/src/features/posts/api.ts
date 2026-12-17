@@ -52,6 +52,11 @@ export function updatePost(id: string, input: UpdatePostRequest): Promise<PostDT
   return api.patch<PostDTO>(postPath(id), input);
 }
 
+/** Deletes the viewer's own post or reply (spec 5.2). Open to unverified users too. */
+export function deletePost(id: string): Promise<void> {
+  return api.delete<void>(postPath(id));
+}
+
 /** A post with its ancestor chain, root first (spec 5.2). */
 export function fetchThread(id: string, signal: AbortSignal): Promise<ThreadResponse> {
   return api.get<ThreadResponse>(postPath(id), { signal });

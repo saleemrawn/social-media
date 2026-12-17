@@ -4,10 +4,14 @@ import { Link } from 'react-router';
 import type { PostDTO } from '@odin/shared';
 import { Avatar, FOCUS_RING, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
+import { focusOnMount } from '@/shared/utils/focusOnMount';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
 import { plural } from '@/shared/utils/plural';
+import { useDeletePost } from '../hooks/useDeletePost';
 import { usePostEdit } from '../hooks/usePostEdit';
 import { editCopy } from '../editCopy';
+import { ACTION_BUTTON_CLASSES, ACTION_ICON_SIZE } from './actionButton';
+import { DeletePostButton } from './DeletePostButton';
 import { LikeButton } from './LikeButton';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
@@ -18,7 +22,6 @@ const LINK_FOCUS = classNames('rounded-sm', FOCUS_RING);
 const MUTED = 'text-ink-muted';
 const BADGE_ICON_SIZE = 14;
 const COUNT_ICON_SIZE = 18;
-const EDIT_ICON_SIZE = 16;
 
 function Timestamp({ iso }: { iso: string }) {
   return (
@@ -42,12 +45,6 @@ interface ReplyCountProps {
   isFocused: boolean;
 }
 
-/** Same height as the counts beside it, with a larger hit area. */
-const EDIT_BUTTON_CLASSES = classNames(
-  '-m-1 ml-auto rounded-full p-1 transition-colors hover:text-accent',
-  FOCUS_RING,
-);
-
 /** The reply count, linked to the thread view, which lists the replies and has the reply box. */
 function ReplyCount({ postId, count, isFocused }: ReplyCountProps) {
   const contents = (
@@ -70,21 +67,35 @@ export interface PostCardProps {
   post: PostDTO;
   /** The thread's focused post (spec 5.2): marked as current, with no link to itself. */
   isFocused?: boolean;
+  /**
+   * Called once the viewer has deleted the post. The card turns into a tombstone by itself, which
+   * suits a thread; a list that shows no tombstones drops the post here instead.
+   */
+  onDeleted?: (post: PostDTO) => void;
+}
+
+interface TombstoneProps {
+  postId: string;
+  isFocused: boolean;
+  /** Takes the focus, when it replaces the card whose Delete button was clicked. */
+  hasFocusOnMount: boolean;
 }
 
 /** A deleted post that still has replies (spec 5.2): no author or content, just a notice. */
-function Tombstone({ post, isFocused }: Required<PostCardProps>) {
+function Tombstone({ postId, isFocused, hasFocusOnMount }: TombstoneProps) {
   return (
     <article
+      ref={hasFocusOnMount ? focusOnMount : undefined}
+      tabIndex={hasFocusOnMount ? -1 : undefined}
       aria-label="Deleted post"
       aria-current={isFocused ? 'page' : undefined}
-      className="px-4 py-3"
+      className={classNames('rounded-3xl px-4 py-3', FOCUS_RING)}
     >
       <p className={classNames('flex flex-wrap gap-x-2', NOTICE_CLASSES)}>
         This post was deleted
         {!isFocused && (
           <Link
-            to={`/post/${post.id}`}
+            to={`/post/${postId}`}
             className={classNames('text-accent hover:underline', LINK_FOCUS)}
           >
             View thread
@@ -102,16 +113,19 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
  * time and larger text instead, and neither its time nor its reply count links to itself.
  *
  * The viewer's own posts and replies can be edited in place (spec 5.2): an editor takes the
- * text's place, and the rest of the card stays.
+ * text's place, and the rest of the card stays. They can also be deleted, after a confirmation.
  */
-export function PostCard({ post: initialPost, isFocused = false }: PostCardProps) {
+export function PostCard({ post: initialPost, isFocused = false, onDeleted }: PostCardProps) {
   const nameId = useId();
-  const { post, canEdit, isEditing, editButtonRef, startEditing, cancelEditing, applyEdit } =
+  const { post, canChange, isEditing, editButtonRef, startEditing, cancelEditing, applyEdit } =
     usePostEdit(initialPost);
+  const { isDeleted, isPending: isDeleting, remove } = useDeletePost(post, onDeleted);
   const { author } = post;
   const profilePath = `/${author.username}`;
 
-  if (post.deleted) return <Tombstone post={post} isFocused={isFocused} />;
+  if (post.deleted || isDeleted) {
+    return <Tombstone postId={post.id} isFocused={isFocused} hasFocusOnMount={isDeleted} />;
+  }
 
   return (
     <article
@@ -179,17 +193,20 @@ export function PostCard({ post: initialPost, isFocused = false }: PostCardProps
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
           <ReplyCount postId={post.id} count={post.replyCount} isFocused={isFocused} />
           <LikeButton post={post} />
-          {canEdit && !isEditing && (
-            <button
-              ref={editButtonRef}
-              type="button"
-              aria-label={editCopy(post).action}
-              title="Edit"
-              onClick={startEditing}
-              className={EDIT_BUTTON_CLASSES}
-            >
-              <Icon icon={Pencil} size={EDIT_ICON_SIZE} />
-            </button>
+          {canChange && !isEditing && (
+            <div className="ml-auto flex gap-4">
+              <button
+                ref={editButtonRef}
+                type="button"
+                aria-label={editCopy(post).action}
+                title="Edit"
+                onClick={startEditing}
+                className={ACTION_BUTTON_CLASSES}
+              >
+                <Icon icon={Pencil} size={ACTION_ICON_SIZE} />
+              </button>
+              <DeletePostButton post={post} isPending={isDeleting} onDelete={() => void remove()} />
+            </div>
           )}
         </footer>
       </div>

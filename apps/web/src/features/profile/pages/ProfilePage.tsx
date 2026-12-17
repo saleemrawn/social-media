@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import type { Profile } from '@odin/shared';
+import type { PostDTO, Profile } from '@odin/shared';
 import { useCurrentUser } from '@/features/auth';
 import { BlockButton, useBlock } from '@/features/blocks';
 import { FollowButton, useFollow } from '@/features/follows';
@@ -55,6 +55,12 @@ function ProfileView({ profile: fetchedProfile }: { profile: Profile }) {
     if (await blocker.unblock()) setProfile(unblockedProfile);
   }
 
+  // The viewer can also delete a post of theirs from someone else's Replies or Likes tab.
+  function handlePostDeleted({ author }: PostDTO): void {
+    if (author.id !== profile.id) return;
+    setProfile((current) => ({ ...current, postCount: Math.max(0, current.postCount - 1) }));
+  }
+
   const blockButton = (
     <BlockButton
       username={profile.username}
@@ -101,7 +107,7 @@ function ProfileView({ profile: fetchedProfile }: { profile: Profile }) {
           Their posts are hidden while they&apos;re blocked.
         </EmptyState>
       ) : canViewContent ? (
-        <ProfileTabs username={profile.username} />
+        <ProfileTabs username={profile.username} onPostDeleted={handlePostDeleted} />
       ) : (
         <EmptyState title="These posts are protected">
           Only approved followers can see @{profile.username}&apos;s posts.

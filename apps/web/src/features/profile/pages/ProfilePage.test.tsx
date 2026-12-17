@@ -189,6 +189,94 @@ describe('ProfilePage', () => {
     });
   });
 
+  describe('deleting a post', () => {
+    const OWN_PROFILE = aProfile({
+      id: ALICE.id,
+      username: 'alice',
+      displayName: 'Alice Liddell',
+      postCount: 3,
+    });
+    const ownPost = aPost({ id: 'own', author: ALICE, content: 'My own post' });
+
+    function acceptDeletes() {
+      server.use(http.delete('/api/posts/:id', () => new HttpResponse(null, { status: 204 })));
+    }
+
+    async function confirmDelete(name: string) {
+      await userEvent.click(await screen.findByRole('button', { name }));
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+      );
+    }
+
+    test('takes it off the Posts tab and the post count', async () => {
+      acceptDeletes();
+      serveProfiles(OWN_PROFILE);
+      serveTab('posts', [ownPost], 'alice');
+      await renderProfile('/alice');
+
+      await confirmDelete('Delete post');
+
+      expect(await screen.findByRole('heading', { name: 'No posts yet' })).toBeInTheDocument();
+      expect(screen.getByText('2 posts')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Posts' })).toHaveFocus();
+    });
+
+    test('takes a reply off the Replies tab together with the post it answers', async () => {
+      acceptDeletes();
+      serveProfiles(OWN_PROFILE);
+      serveTab('posts', [], 'alice');
+      serveTab(
+        'replies',
+        [aUserReply({ post: { ...ownPost, parentId: 'parent-1', content: 'My reply' } })],
+        'alice',
+      );
+      await renderProfile('/alice');
+      await userEvent.click(await screen.findByRole('tab', { name: 'Replies' }));
+
+      await confirmDelete('Delete reply');
+
+      expect(await screen.findByRole('heading', { name: 'No replies yet' })).toBeInTheDocument();
+      expect(screen.queryByText('The parent post')).not.toBeInTheDocument();
+      expect(screen.getByText('2 posts')).toBeInTheDocument();
+    });
+
+    test("leaves a tombstone above someone's reply, and their post count alone", async () => {
+      acceptDeletes();
+      serveProfiles(BOB);
+      serveTab('posts', []);
+      serveTab('replies', [aUserReply({ parent: ownPost })]);
+      await renderProfile();
+      await userEvent.click(await screen.findByRole('tab', { name: 'Replies' }));
+
+      await confirmDelete('Delete post');
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      expect(texts(screen.getByRole('region', { name: 'Replies' }))).toEqual([
+        expect.stringContaining('This post was deleted'),
+        expect.stringContaining('A reply'),
+      ]);
+      expect(screen.getByText('3 posts')).toBeInTheDocument();
+    });
+
+    test('takes it off the Likes tab', async () => {
+      acceptDeletes();
+      serveProfiles(BOB);
+      serveTab('posts', []);
+      serveTab('likes', [ownPost, aPost({ id: 'other', content: 'Another post' })]);
+      await renderProfile();
+      await userEvent.click(await screen.findByRole('tab', { name: 'Likes' }));
+
+      await confirmDelete('Delete post');
+
+      await waitFor(() =>
+        expect(texts(screen.getByRole('region', { name: 'Likes' }))).toEqual([
+          expect.stringContaining('Another post'),
+        ]),
+      );
+    });
+  });
+
   describe('private and blocked profiles', () => {
     test('shows the header but hides the content of a private account the viewer does not follow', async () => {
       serveProfiles(aProfile({ isPrivate: true }));

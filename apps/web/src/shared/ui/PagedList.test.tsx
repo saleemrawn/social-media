@@ -31,6 +31,8 @@ function aList(overrides: Partial<PaginatedList<Item>> = {}): PaginatedList<Item
     retry: vi.fn(),
     reload: vi.fn(),
     prepend: vi.fn(),
+    remove: vi.fn(),
+    removal: null,
     ...overrides,
   };
 }
@@ -173,6 +175,41 @@ describe('PagedList', () => {
     rerenderWith(aList({ items: [ALPHA, BETA] }));
 
     expect(document.body).toHaveFocus();
+  });
+
+  test('moves the focus to the item that took the place of a removed one', () => {
+    const { region, rerenderWith } = renderList(aList({ items: [ALPHA, BETA] }));
+
+    rerenderWith(aList({ items: [BETA], removal: { neighbourId: 'b' } }));
+
+    expect(within(region).getByText('Beta').closest('li')).toHaveFocus();
+  });
+
+  test('moves the focus to the region when the last item is removed', () => {
+    const { region, rerenderWith } = renderList(aList({ items: [ALPHA] }));
+
+    rerenderWith(aList({ items: [], removal: { neighbourId: null } }));
+
+    expect(within(region).getByText('Nothing here')).toBeInTheDocument();
+    expect(region).toHaveFocus();
+  });
+
+  test('takes the focus only once per removal', () => {
+    const removal = { neighbourId: 'b' };
+    const { rerenderWith } = renderList(aList({ items: [ALPHA, BETA] }));
+    rerenderWith(aList({ items: [BETA], removal }));
+    (document.activeElement as HTMLElement).blur();
+
+    rerenderWith(aList({ items: [ALPHA, BETA], removal }));
+
+    expect(document.body).toHaveFocus();
+  });
+
+  test('offers the next page rather than the empty state when every loaded item is removed', () => {
+    const { region } = renderList(aList({ items: [], hasMore: true }));
+
+    expect(within(region).queryByText('Nothing here')).not.toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'View more' })).toBeInTheDocument();
   });
 
   test('replaces View more with a focused retry when a later page fails', async () => {

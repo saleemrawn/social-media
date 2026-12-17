@@ -203,6 +203,22 @@ describe('HomePage', () => {
     await waitFor(() => expect(postTexts()).toEqual(['Brand new post', 'First post']));
   });
 
+  test("takes the viewer's deleted post off the feed and focuses the one after it", async () => {
+    const own = aPost({ id: 'own', author: aCurrentUser(), content: 'My own post' });
+    serveFeed({ '': feedPage([own, SECOND]) });
+    server.use(http.delete('/api/posts/own', () => new HttpResponse(null, { status: 204 })));
+    await renderHome();
+
+    await userEvent.click(await within(feed()).findByRole('button', { name: 'Delete post' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+
+    await waitFor(() => expect(postTexts()).toEqual(['Second post']));
+    expect(within(feed()).getByRole('listitem')).toHaveFocus();
+    expect(await screen.findByText('Post deleted')).toBeVisible();
+  });
+
   test('subscribes the posts it shows, so their like counts are live', async () => {
     serveFeed({ '': feedPage([FIRST, SECOND]) });
     await renderHome();

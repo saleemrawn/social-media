@@ -6,10 +6,11 @@ import { useCurrentUser } from '@/features/auth';
 type PostEdit = Pick<PostDTO, 'content' | 'editedAt'>;
 
 /**
- * Editing one post in place: whether the viewer may (only its author, and never a deleted post),
- * whether the editor is open, and the post with its saved edit. Only the text and `editedAt` are
- * taken from the answer, since the card's reply count can move meanwhile and its likes are held
- * by the like button. When the editor closes, the focus returns to the Edit button.
+ * Editing one post in place: whether the viewer may change it, i.e. edit or delete it (only its
+ * author, and never a deleted post), whether the editor is open, and the post with its saved
+ * edit. Only the text and `editedAt` are taken from the answer, since the card's reply count can
+ * move meanwhile and its likes are held by the like button. When the editor closes, the focus
+ * returns to the Edit button.
  */
 export function usePostEdit(post: PostDTO) {
   const viewer = useCurrentUser();
@@ -41,7 +42,7 @@ export function usePostEdit(post: PostDTO) {
 
   return {
     post: edit === null ? post : { ...post, ...edit },
-    canEdit: !post.deleted && post.author.id === viewer.id,
+    canChange: !post.deleted && post.author.id === viewer.id,
     isEditing,
     editButtonRef,
     startEditing,
