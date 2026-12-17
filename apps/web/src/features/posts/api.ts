@@ -6,6 +6,7 @@ import type {
   PostDTO,
   ThreadPost,
   ThreadResponse,
+  UpdatePostRequest,
 } from '@odin/shared';
 import { api, withCursor } from '@/shared/api';
 
@@ -41,6 +42,14 @@ export function createPost(
 ): Promise<PostDTO> {
   const body = images.length === 0 ? input : toFormData(input, images);
   return api.post<PostDTO>('/posts', body);
+}
+
+/**
+ * Replaces the text of the viewer's own post or reply, keeping its images (spec 5.2). Verified
+ * users only (spec 5.10).
+ */
+export function updatePost(id: string, input: UpdatePostRequest): Promise<PostDTO> {
+  return api.patch<PostDTO>(postPath(id), input);
 }
 
 /** A post with its ancestor chain, root first (spec 5.2). */

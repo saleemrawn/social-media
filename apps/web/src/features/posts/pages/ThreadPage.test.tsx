@@ -337,6 +337,66 @@ describe('ThreadPage', () => {
       expect(within(focused() ?? document.body).getByText('1 reply')).toBeInTheDocument();
     });
 
+    test("edits the viewer's reply in place, after it was counted on the focused post", async () => {
+      const mine = { author: aCurrentUser(), parentId: 'p2' };
+      serveReply(aPost({ ...mine, id: 'p5', content: 'A tpyo' }));
+      server.use(
+        http.patch('/api/posts/p5', () =>
+          HttpResponse.json(
+            aPost({ ...mine, id: 'p5', content: 'A typo', editedAt: new Date().toISOString() }),
+          ),
+        ),
+      );
+      serveThreads({ p2: { post: FOCUSED, ancestors: [] } });
+      serveReplies({ p2: { '': page([REPLY]) } });
+      await renderThread();
+      await within(await findReplies()).findByText('First reply');
+      await reply('A tpyo');
+
+      await userEvent.click(await within(replies()).findByRole('button', { name: 'Edit reply' }));
+      const textBox = within(replies()).getByRole('textbox', { name: 'Reply text' });
+      await userEvent.clear(textBox);
+      await userEvent.type(textBox, 'A typo');
+      await userEvent.click(within(replies()).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Reply updated')).toBeVisible();
+      expect(texts(replies())).toEqual([
+        expect.stringContaining('A typo'),
+        expect.stringContaining('First reply'),
+      ]);
+    });
+
+    test('keeps counting new replies on a focused post that was edited', async () => {
+      const own = { ...FOCUSED, author: aCurrentUser(), parentId: null, replyCount: 2 };
+      server.use(
+        http.patch('/api/posts/p2', () =>
+          HttpResponse.json({
+            ...own,
+            content: 'Edited post',
+            editedAt: new Date().toISOString(),
+          }),
+        ),
+      );
+      serveReply(aPost({ id: 'p5', content: 'My new reply', parentId: 'p2' }));
+      serveThreads({ p2: { post: own, ancestors: [] } });
+      serveReplies({ p2: { '': page([]) } });
+      await renderThread();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit post' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Post text' }), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Edited post')).toBeInTheDocument();
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Reply to @alice' }),
+        'My new reply',
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
+
+      expect(await screen.findByText('My new reply')).toBeInTheDocument();
+      expect(focused()).toHaveTextContent('Edited post');
+      expect(focused()).toHaveTextContent('3 replies');
+    });
+
     test('is not offered on a deleted post', async () => {
       serveThreads({ d2: { post: aTombstone({ id: 'd2' }), ancestors: [] } });
       serveReplies({ d2: { '': page([REPLY]) } });

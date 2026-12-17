@@ -2,11 +2,9 @@ import { ImagePlus } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import {
-  codePointLength,
   IMAGE_MIME_TYPES,
   POST_IMAGE_ALT_FIELD,
   POST_IMAGES_FIELD,
-  POST_MAX_LENGTH,
   validatePostContent,
 } from '@odin/shared';
 import type { PostDTO } from '@odin/shared';
@@ -16,16 +14,11 @@ import { Avatar, Button, CARD, Icon, notify } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { createPost } from '../api';
 import { useComposerImages } from '../hooks/useComposerImages';
+import { CharacterCounter } from './CharacterCounter';
 import { ComposerImages } from './ComposerImages';
+import { TEXT_AREA_CLASSES } from './textAreaClasses';
 
-/** The counter turns amber when this few characters are left. */
-const COUNTER_WARNING_AT = 20;
 const ACCEPTED_IMAGES = IMAGE_MIME_TYPES.join(',');
-
-const TEXTAREA_CLASSES =
-  'block w-full resize-none bg-transparent text-lg field-sizing-content min-h-20 ' +
-  'rounded-md placeholder:text-ink-muted disabled:cursor-not-allowed ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
 
 export interface ComposerProps {
   /** Called with the published post, e.g. to show it at the top of the feed. */
@@ -63,20 +56,10 @@ function replyCopy(username: string): ComposerCopy {
   };
 }
 
-function counterLabel(remaining: number): string {
-  return remaining < 0 ? `${-remaining} characters over` : `${remaining} characters left`;
-}
-
 /** A server error about the images or their alt text (spec section 9), shown with the images. */
 function imageErrorOf(errors: Readonly<Record<string, string>>): string | undefined {
   const altError = Object.entries(errors).find(([field]) => field.startsWith(POST_IMAGE_ALT_FIELD));
   return errors[POST_IMAGES_FIELD] ?? altError?.[1];
-}
-
-function counterClasses(remaining: number): string {
-  if (remaining < 0) return 'font-semibold text-danger';
-  if (remaining <= COUNTER_WARNING_AT) return 'text-warning';
-  return 'text-ink-muted';
 }
 
 /**
@@ -104,7 +87,6 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
     imagesError: `${id}-images-error`,
   };
 
-  const remaining = POST_MAX_LENGTH - codePointLength(content.trim());
   const hasImages = images.images.length > 0;
   const canPost =
     emailVerified && !isSubmitting && validatePostContent(content, { hasImages }) === null;
@@ -191,7 +173,7 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
             setContent(event.target.value);
             setError(null);
           }}
-          className={TEXTAREA_CLASSES}
+          className={classNames(TEXT_AREA_CLASSES, 'min-h-20 text-lg')}
         />
         {!emailVerified && (
           <p id={ids.hint} className="mt-1 text-sm text-ink-muted">
@@ -240,12 +222,7 @@ export function Composer({ onPosted, replyTo }: ComposerProps) {
             />
           </div>
           <div className="flex items-center gap-3">
-            <span className={classNames('text-sm tabular-nums', counterClasses(remaining))}>
-              <span aria-hidden="true">{remaining}</span>
-              <span id={ids.counter} className="sr-only">
-                {counterLabel(remaining)}
-              </span>
-            </span>
+            <CharacterCounter id={ids.counter} content={content} />
             <Button type="submit" disabled={!canPost} isLoading={isSubmitting}>
               {copy.submit}
             </Button>

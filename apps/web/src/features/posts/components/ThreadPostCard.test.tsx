@@ -2,14 +2,19 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, test } from 'vitest';
 import type { ThreadPost } from '@odin/shared';
-import { anUnavailablePost, aPost } from '@/test/fixtures';
+import { Providers } from '@/app/Providers';
+import { setSession } from '@/shared/api';
+import { anAuthResponse, anUnavailablePost, aPost } from '@/test/fixtures';
 import { ThreadPostCard } from './ThreadPostCard';
 
 function renderCard(post: ThreadPost) {
+  setSession(anAuthResponse());
   render(
-    <MemoryRouter>
-      <ThreadPostCard post={post} />
-    </MemoryRouter>,
+    <Providers>
+      <MemoryRouter>
+        <ThreadPostCard post={post} />
+      </MemoryRouter>
+    </Providers>,
   );
   return screen.getByRole('article');
 }

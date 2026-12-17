@@ -1,4 +1,4 @@
-import { Lock, MessageCircle } from 'lucide-react';
+import { Lock, MessageCircle, Pencil } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import type { PostDTO } from '@odin/shared';
@@ -6,15 +6,19 @@ import { Avatar, FOCUS_RING, Icon } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import { formatFullTime, formatPostTime } from '@/shared/utils/formatPostTime';
 import { plural } from '@/shared/utils/plural';
+import { usePostEdit } from '../hooks/usePostEdit';
+import { editCopy } from '../editCopy';
 import { LikeButton } from './LikeButton';
 import { NOTICE_CLASSES } from './noticeClasses';
 import { PostContent } from './PostContent';
+import { PostEditor } from './PostEditor';
 import { PostImages } from './PostImages';
 
 const LINK_FOCUS = classNames('rounded-sm', FOCUS_RING);
 const MUTED = 'text-ink-muted';
 const BADGE_ICON_SIZE = 14;
 const COUNT_ICON_SIZE = 18;
+const EDIT_ICON_SIZE = 16;
 
 function Timestamp({ iso }: { iso: string }) {
   return (
@@ -37,6 +41,12 @@ interface ReplyCountProps {
   /** The thread's focused post, whose replies are listed right below it: no link to itself. */
   isFocused: boolean;
 }
+
+/** Same height as the counts beside it, with a larger hit area. */
+const EDIT_BUTTON_CLASSES = classNames(
+  '-m-1 ml-auto rounded-full p-1 transition-colors hover:text-accent',
+  FOCUS_RING,
+);
 
 /** The reply count, linked to the thread view, which lists the replies and has the reply box. */
 function ReplyCount({ postId, count, isFocused }: ReplyCountProps) {
@@ -87,12 +97,17 @@ function Tombstone({ post, isFocused }: Required<PostCardProps>) {
 
 /**
  * One post (spec section 11): the author linked to their profile, the time linked to the
- * thread, an "edited" marker, the content and images, its reply count (also linked to the thread) and the like
- * button. A deleted post is a tombstone. The focused post of a thread shows its full time and
- * larger text instead, and neither its time nor its reply count links to itself.
+ * thread, an "edited" marker, the content and images, its reply count (also linked to the thread)
+ * and the like button. A deleted post is a tombstone. The focused post of a thread shows its full
+ * time and larger text instead, and neither its time nor its reply count links to itself.
+ *
+ * The viewer's own posts and replies can be edited in place (spec 5.2): an editor takes the
+ * text's place, and the rest of the card stays.
  */
-export function PostCard({ post, isFocused = false }: PostCardProps) {
+export function PostCard({ post: initialPost, isFocused = false }: PostCardProps) {
   const nameId = useId();
+  const { post, canEdit, isEditing, editButtonRef, startEditing, cancelEditing, applyEdit } =
+    usePostEdit(initialPost);
   const { author } = post;
   const profilePath = `/${author.username}`;
 
@@ -150,9 +165,13 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
           )}
         </header>
 
-        {post.content !== '' && (
+        {(isEditing || post.content !== '') && (
           <div className={classNames('mt-1', isFocused && 'text-lg')}>
-            <PostContent content={post.content} />
+            {isEditing ? (
+              <PostEditor post={post} onSaved={applyEdit} onCancel={cancelEditing} />
+            ) : (
+              <PostContent content={post.content} />
+            )}
           </div>
         )}
         <PostImages images={post.images} />
@@ -160,6 +179,18 @@ export function PostCard({ post, isFocused = false }: PostCardProps) {
         <footer className={classNames('mt-2 flex gap-8 text-sm', MUTED)}>
           <ReplyCount postId={post.id} count={post.replyCount} isFocused={isFocused} />
           <LikeButton post={post} />
+          {canEdit && !isEditing && (
+            <button
+              ref={editButtonRef}
+              type="button"
+              aria-label={editCopy(post).action}
+              title="Edit"
+              onClick={startEditing}
+              className={EDIT_BUTTON_CLASSES}
+            >
+              <Icon icon={Pencil} size={EDIT_ICON_SIZE} />
+            </button>
+          )}
         </footer>
       </div>
     </article>

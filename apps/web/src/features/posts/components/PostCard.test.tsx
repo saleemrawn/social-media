@@ -1,12 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, test } from 'vitest';
-import type { LikeResponse, PostDTO } from '@odin/shared';
+import type { LikeResponse, PostDTO, UpdatePostRequest } from '@odin/shared';
 import { Providers } from '@/app/Providers';
 import { setSession } from '@/shared/api';
-import { anAuthResponse, aPost, aPostImage, aTombstone, aUserSummary } from '@/test/fixtures';
+import {
+  aCurrentUser,
+  anAuthResponse,
+  aPost,
+  aPostImage,
+  aTombstone,
+  aUserSummary,
+} from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
 import { PostCard } from './PostCard';
 
@@ -40,13 +47,9 @@ describe('PostCard', () => {
   });
 
   test('gives the avatar link no extra tab stop', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <PostCard post={aPost()} />
-      </MemoryRouter>,
-    );
+    const card = renderCard(aPost());
 
-    const avatarLink = container.querySelector('a[aria-hidden="true"]');
+    const avatarLink = card.querySelector('a[aria-hidden="true"]');
     expect(avatarLink).toHaveAttribute('href', '/bob');
     expect(avatarLink).toHaveAttribute('tabindex', '-1');
   });
@@ -170,6 +173,118 @@ describe('PostCard', () => {
       expect(
         within(card).getByRole('button', { name: 'Like, 2 likes', pressed: false }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('editing', () => {
+    /** One of the viewer's own posts: the signed-in user is Alice. */
+    const ownPost = (overrides: Partial<PostDTO> = {}) =>
+      aPost({ id: 'p1', author: aCurrentUser(), content: 'Before', ...overrides });
+
+    /** Saves whatever is sent, answering as the API does: the counts may have moved. */
+    function acceptEdits(overrides: Partial<PostDTO> = {}) {
+      server.use(
+        http.patch<never, UpdatePostRequest>('/api/posts/p1', async ({ request }) => {
+          const { content } = await request.json();
+          const editedAt = new Date().toISOString();
+          return HttpResponse.json(ownPost({ content, editedAt, ...overrides }));
+        }),
+      );
+    }
+
+    async function editTo(card: HTMLElement, text: string) {
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit post' }));
+      const textBox = within(card).getByRole('textbox', { name: 'Post text' });
+      await userEvent.clear(textBox);
+      await userEvent.type(textBox, text);
+    }
+
+    test("offers to edit only the viewer's own posts", () => {
+      expect(
+        within(renderCard(aPost())).queryByRole('button', { name: /edit/i }),
+      ).not.toBeInTheDocument();
+      cleanup();
+      expect(
+        within(renderCard(ownPost())).getByRole('button', { name: 'Edit post' }),
+      ).toBeInTheDocument();
+    });
+
+    test('offers to edit a reply', () => {
+      const card = renderCard(ownPost({ parentId: 'p0' }));
+
+      expect(within(card).getByRole('button', { name: 'Edit reply' })).toBeInTheDocument();
+    });
+
+    test('has nothing to edit on a tombstone', () => {
+      const card = renderCard(aTombstone({ author: aCurrentUser() }));
+
+      expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    test('shows the saved text with the edited marker', async () => {
+      acceptEdits();
+      const card = renderCard(ownPost());
+
+      await editTo(card, 'After');
+      await userEvent.click(within(card).getByRole('button', { name: 'Save' }));
+
+      expect(await within(card).findByText('After')).toBeInTheDocument();
+      expect(within(card).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(card).toHaveTextContent('edited · now');
+      expect(within(card).getByRole('button', { name: 'Edit post' })).toHaveFocus();
+    });
+
+    test('starts a second edit from the saved text', async () => {
+      acceptEdits();
+      const card = renderCard(ownPost());
+
+      await editTo(card, 'After');
+      await userEvent.click(within(card).getByRole('button', { name: 'Save' }));
+      await userEvent.click(await within(card).findByRole('button', { name: 'Edit post' }));
+
+      expect(within(card).getByRole('textbox', { name: 'Post text' })).toHaveValue('After');
+    });
+
+    test('puts the text back on Cancel and forgets the draft', async () => {
+      const card = renderCard(ownPost());
+
+      await editTo(card, 'Never mind');
+      await userEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+
+      expect(within(card).getByText('Before')).toBeInTheDocument();
+      expect(card).not.toHaveTextContent('edited');
+      const editButton = within(card).getByRole('button', { name: 'Edit post' });
+      expect(editButton).toHaveFocus();
+      await userEvent.click(editButton);
+      expect(within(card).getByRole('textbox', { name: 'Post text' })).toHaveValue('Before');
+    });
+
+    test('keeps the images, the reply count and a like made before the edit', async () => {
+      server.use(
+        http.post('/api/posts/p1/like', () =>
+          HttpResponse.json<LikeResponse>({ likeCount: 1, likedByMe: true }),
+        ),
+      );
+      acceptEdits({ replyCount: 0 });
+      const card = renderCard(ownPost({ images: [aPostImage()], replyCount: 2 }));
+
+      await userEvent.click(within(card).getByRole('button', { name: 'Like, 0 likes' }));
+      await editTo(card, 'After');
+      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
+      await userEvent.click(within(card).getByRole('button', { name: 'Save' }));
+
+      expect(await within(card).findByText('After')).toBeInTheDocument();
+      expect(within(card).getByRole('group', { name: '1 image' })).toBeInTheDocument();
+      expect(within(card).getByRole('link', { name: '2 replies' })).toBeInTheDocument();
+      expect(
+        within(card).getByRole('button', { name: 'Like, 1 like', pressed: true }),
+      ).toBeInTheDocument();
+    });
+
+    test('does not take the focus when a card first appears', () => {
+      renderCard(ownPost());
+
+      expect(document.body).toHaveFocus();
     });
   });
 
