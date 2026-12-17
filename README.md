@@ -1,6 +1,6 @@
 # Odin
 
-A text-first microblog for short posts, threaded replies, likes and follows, with private accounts, blocking and live updates. Built with an Express REST API, socket.io and PostgreSQL, alongside a React frontend.
+A social media microblog for short posts, threaded replies, likes and follows, with private accounts, blocking and live updates. Built with an Express REST API, socket.io and PostgreSQL, alongside a React frontend.
 
 [SPEC.md](SPEC.md) describes the behaviour, API and data model in full.
 
