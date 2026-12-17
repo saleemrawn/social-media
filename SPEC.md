@@ -4,7 +4,7 @@ _(Working name; rename freely.)_
 
 ## 1. Overview
 
-A text-first microblogging web app: users post short messages (≤280 chars), follow each other, reply in threads, and like posts. It is a personal/learning project, so the focus is on correctness, clean architecture and good tests, not scale. It is one responsive web app for desktop and mobile browsers.
+A social media microblogging web app: users post short messages (≤280 chars), follow each other, reply in threads, and like posts. It is a personal/learning project, so the focus is on correctness, clean architecture and good tests, not scale. It is one responsive web app for desktop and mobile browsers.
 
 ### Goals
 
