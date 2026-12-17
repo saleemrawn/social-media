@@ -127,3 +127,42 @@ test('flow 3: bob likes and replies to a post of alice, who sees both live', asy
   await alice.context().close();
   await bob.context().close();
 });
+
+test('a post alice deletes turns into a tombstone in the thread bob has open', async ({
+  browser,
+}) => {
+  const postText = `A post to delete live ${uniqueUsername()}`;
+  const alice = await newUserPage(browser);
+  const bob = await newUserPage(browser);
+  await logIn(alice, 'alice');
+  await logIn(bob, 'bob');
+
+  await publish(alice, postText);
+  const ownPost = feedPost(alice, postText);
+  const path = await ownPost.locator('header a[href^="/post/"]').getAttribute('href');
+  const postId = path?.split('/').at(-1) ?? '';
+
+  const bobSocket = watchSocket(bob);
+  await bob.goto(`/post/${postId}`);
+  const opened = bob.locator('article[aria-current="page"]');
+  const replyBox = bob.getByRole('textbox', { name: 'Reply to @alice' });
+  await expect(opened).toContainText(postText);
+  await expect(replyBox).toBeVisible();
+  await bobSocket.subscribedTo(postId);
+
+  await ownPost.getByRole('button', { name: 'Delete post' }).click();
+  await alice
+    .getByRole('dialog', { name: 'Delete post?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(alice.getByText('Post deleted', { exact: true })).toBeVisible();
+  await expect(ownPost).toHaveCount(0);
+
+  // No reload and no navigation: bob stays where he is.
+  await expect(opened).toHaveText('This post was deleted');
+  await expect(replyBox).toBeHidden();
+  await expect(bob).toHaveURL(new RegExp(`/post/${postId}$`));
+
+  await alice.context().close();
+  await bob.context().close();
+});

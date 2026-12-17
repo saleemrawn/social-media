@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
+import { REALTIME_EVENTS } from '@odin/shared';
 import type { PostDTO, ThreadPost } from '@odin/shared';
 import { isApiStatus } from '@/shared/api';
 import { useGoBack } from '@/shared/hooks/useGoBack';
 import { usePaginatedList } from '@/shared/hooks/usePaginatedList';
 import { useResource } from '@/shared/hooks/useResource';
+import { useSocketEvent } from '@/shared/realtime';
 import { Button, CARD, EmptyState, PagedList, PageHeader, Spinner } from '@/shared/ui';
 import { classNames } from '@/shared/utils/classNames';
 import type { PagedListMessages } from '@/shared/ui';
@@ -43,6 +45,7 @@ function ThreadError({ onRetry }: { onRetry: () => void }) {
  *
  * A post the viewer deletes here stays as a tombstone while it has replies, as it does on the
  * server (spec 5.2). Without any, a reply leaves the list, and the focused post its page.
+ * One deleted elsewhere becomes a tombstone in place, and the viewer stays on the page.
  */
 function Thread({ postId }: { postId: string }) {
   const thread = useResource(
@@ -59,8 +62,14 @@ function Thread({ postId }: { postId: string }) {
   // Replies published less those deleted here, on top of the focused post's count as loaded.
   const [replyCountChange, setReplyCountChange] = useState(0);
   const [isDeleted, setIsDeleted] = useState(false);
+  const [isDeletedElsewhere, setIsDeletedElsewhere] = useState(false);
   const replyCount = Math.max(0, (thread.data?.post.replyCount ?? 0) + replyCountChange);
   const hasAncestors = (thread.data?.ancestors.length ?? 0) > 0;
+
+  // Its card shows the tombstone; this takes the reply box away.
+  useSocketEvent(REALTIME_EVENTS.POST_DELETED, (event) => {
+    if (event.postId === postId) setIsDeletedElsewhere(true);
+  });
 
   // With earlier posts above it, the focused post would start off-screen.
   useEffect(() => {
@@ -124,7 +133,7 @@ function Thread({ postId }: { postId: string }) {
         <PostCard post={{ ...post, replyCount }} isFocused onDeleted={() => setIsDeleted(true)} />
       </div>
       {/* A deleted post takes no replies (spec 5.2). */}
-      {!post.deleted && !isDeleted && (
+      {!post.deleted && !isDeleted && !isDeletedElsewhere && (
         <>
           <hr className="my-4 border-line" />
           <Composer

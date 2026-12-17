@@ -68,21 +68,27 @@ export interface PostCardProps {
   /** The thread's focused post (spec 5.2): marked as current, with no link to itself. */
   isFocused?: boolean;
   /**
-   * Called once the viewer has deleted the post. The card turns into a tombstone by itself, which
-   * suits a thread; a list that shows no tombstones drops the post here instead.
+   * Called once the viewer has deleted the post from this card. The card turns into a tombstone by
+   * itself, which suits a thread; a list that shows no tombstones drops the post here instead. Not
+   * called for a post deleted elsewhere, whose tombstone stays in place until a refetch.
    */
   onDeleted?: (post: PostDTO) => void;
 }
 
 interface TombstoneProps {
   postId: string;
+  /** Whether there is a thread to link to: the post itself is gone, so only its replies are left. */
+  hasThreadLink: boolean;
   isFocused: boolean;
-  /** Takes the focus, when it replaces the card whose Delete button was clicked. */
+  /** Takes the focus, when it replaces the card that had it. */
   hasFocusOnMount: boolean;
 }
 
-/** A deleted post that still has replies (spec 5.2): no author or content, just a notice. */
-function Tombstone({ postId, isFocused, hasFocusOnMount }: TombstoneProps) {
+/**
+ * A deleted post (spec 5.2): no author or content, just a notice. It still has replies, unless it
+ * was deleted while on screen.
+ */
+function Tombstone({ postId, hasThreadLink, isFocused, hasFocusOnMount }: TombstoneProps) {
   return (
     <article
       ref={hasFocusOnMount ? focusOnMount : undefined}
@@ -93,7 +99,7 @@ function Tombstone({ postId, isFocused, hasFocusOnMount }: TombstoneProps) {
     >
       <p className={classNames('flex flex-wrap gap-x-2', NOTICE_CLASSES)}>
         This post was deleted
-        {!isFocused && (
+        {hasThreadLink && (
           <Link
             to={`/post/${postId}`}
             className={classNames('text-accent hover:underline', LINK_FOCUS)}
@@ -114,21 +120,30 @@ function Tombstone({ postId, isFocused, hasFocusOnMount }: TombstoneProps) {
  *
  * The viewer's own posts and replies can be edited in place (spec 5.2): an editor takes the
  * place of the text and images, and the rest of the card stays. They can also be deleted, after a confirmation.
+ * A post deleted elsewhere turns into a tombstone while it is shown.
  */
 export function PostCard({ post: initialPost, isFocused = false, onDeleted }: PostCardProps) {
   const nameId = useId();
   const { post, canChange, isEditing, editButtonRef, startEditing, cancelEditing, applyEdit } =
     usePostEdit(initialPost);
-  const { isDeleted, isPending: isDeleting, remove } = useDeletePost(post, onDeleted);
+  const { deletion, cardRef, isPending: isDeleting, remove } = useDeletePost(post, onDeleted);
   const { author } = post;
   const profilePath = `/${author.username}`;
 
-  if (post.deleted || isDeleted) {
-    return <Tombstone postId={post.id} isFocused={isFocused} hasFocusOnMount={isDeleted} />;
+  if (post.deleted || deletion.isDeleted) {
+    return (
+      <Tombstone
+        postId={post.id}
+        hasThreadLink={!isFocused && (post.deleted || post.replyCount > 0)}
+        isFocused={isFocused}
+        hasFocusOnMount={deletion.isDeleted && deletion.takesFocus}
+      />
+    );
   }
 
   return (
     <article
+      ref={cardRef}
       aria-labelledby={nameId}
       aria-current={isFocused ? 'page' : undefined}
       className="flex gap-3 px-4 py-3"

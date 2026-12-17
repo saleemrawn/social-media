@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
@@ -15,6 +15,7 @@ import {
   aUserSummary,
 } from '@/test/fixtures';
 import { apiError, server } from '@/test/server';
+import { serverConnect, serverPush, subscribedPostIds } from '@/test/fakeSocket';
 import { PostCard } from './PostCard';
 import type { PostCardProps } from './PostCard';
 
@@ -431,6 +432,44 @@ describe('PostCard', () => {
       );
     });
 
+    test('waits for its own answer when the push about the delete comes first', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      serveDelete(async () => {
+        await released;
+        return noContent();
+      });
+      const onDeleted = vi.fn();
+      const post = ownPost();
+      renderCard(post, { onDeleted });
+      serverConnect();
+      await confirmDelete();
+
+      serverPush('post:deleted', { postId: post.id });
+      expect(screen.queryByRole('article', { name: 'Deleted post' })).not.toBeInTheDocument();
+      release();
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    test('counts as deleted when the push came but the answer was lost', async () => {
+      const post = ownPost();
+      serveDelete(() => {
+        serverPush('post:deleted', { postId: post.id });
+        return apiError(500, 'INTERNAL_ERROR', 'Something went wrong');
+      });
+      renderCard(post);
+      serverConnect();
+
+      await confirmDelete();
+
+      expect(await screen.findByText('Post deleted')).toBeVisible();
+      expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    });
+
     test('does not ask again while the delete is in flight', async () => {
       let release = () => {};
       const released = new Promise<void>((resolve) => {
@@ -451,6 +490,66 @@ describe('PostCard', () => {
 
       expect(await screen.findByText('Post deleted')).toBeVisible();
       expect(calls.count).toBe(1);
+    });
+  });
+
+  describe('deleted elsewhere', () => {
+    const tombstone = () => screen.queryByRole('article', { name: 'Deleted post' });
+
+    test('turns into a tombstone in place, without a toast, the focus or telling the list', () => {
+      const onDeleted = vi.fn();
+      renderCard(aPost({ id: 'p1' }), { onDeleted });
+      serverConnect();
+
+      serverPush('post:deleted', { postId: 'p1' });
+
+      expect(tombstone()).toHaveTextContent('This post was deleted');
+      expect(document.body).toHaveFocus();
+      expect(onDeleted).not.toHaveBeenCalled();
+      expect(screen.queryByText('Post deleted')).not.toBeInTheDocument();
+    });
+
+    test('ignores a delete of another post', () => {
+      renderCard(aPost({ id: 'p1' }));
+      serverConnect();
+
+      serverPush('post:deleted', { postId: 'p2' });
+
+      expect(tombstone()).not.toBeInTheDocument();
+    });
+
+    test('keeps the focus in the card when it was there', () => {
+      const card = renderCard(aPost({ id: 'p1' }));
+      serverConnect();
+      act(() => within(card).getByRole('button', { name: /^Like/ }).focus());
+
+      serverPush('post:deleted', { postId: 'p1' });
+
+      expect(tombstone()).toHaveFocus();
+    });
+
+    test('links to the thread only when the post had replies', () => {
+      renderCard(aPost({ id: 'p1', replyCount: 2 }));
+      serverConnect();
+      serverPush('post:deleted', { postId: 'p1' });
+      expect(screen.getByRole('link', { name: 'View thread' })).toBeInTheDocument();
+      cleanup();
+
+      renderCard(aPost({ id: 'p1', replyCount: 0 }));
+      serverConnect();
+      serverPush('post:deleted', { postId: 'p1' });
+      expect(tombstone()).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'View thread' })).not.toBeInTheDocument();
+    });
+
+    test('stops following the post', async () => {
+      renderCard(aPost({ id: 'p1' }));
+      serverConnect();
+      await waitFor(() => expect(subscribedPostIds()).toEqual(['p1']));
+
+      serverPush('post:deleted', { postId: 'p1' });
+
+      await waitFor(() => expect(subscribedPostIds()).toEqual([]));
     });
   });
 

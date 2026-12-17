@@ -10,6 +10,7 @@ import type {
   ThreadResponse,
 } from '@odin/shared';
 import { aCurrentUser, anUnavailablePost, aPost, aTombstone } from '@/test/fixtures';
+import { serverConnect, serverPush } from '@/test/fakeSocket';
 import { renderRoute } from '@/test/renderRoute';
 import { apiError, server } from '@/test/server';
 
@@ -553,6 +554,39 @@ describe('ThreadPage', () => {
       await deleteIn(focusedCard(), 'Delete reply');
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    });
+  });
+
+  describe('posts deleted by others', () => {
+    test('keeps the focused post as a tombstone without a reply box, and stays', async () => {
+      serveThreads({ p2: { post: FOCUSED, ancestors: [ROOT] } });
+      serveReplies({ p2: { '': page([]) } });
+      const { router } = await renderThread();
+      await screen.findByText('Focused post');
+      serverConnect();
+      expect(screen.getByRole('form', { name: 'Reply' })).toBeInTheDocument();
+
+      serverPush('post:deleted', { postId: 'p2' });
+
+      expect(focused()).toHaveTextContent('This post was deleted');
+      expect(screen.queryByRole('form', { name: 'Reply' })).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/post/p2');
+    });
+
+    test('keeps a deleted reply in place as a tombstone, and the reply box', async () => {
+      serveThreads({ p2: { post: { ...FOCUSED, replyCount: 2 }, ancestors: [] } });
+      serveReplies({ p2: { '': page([REPLY, SECOND_REPLY]) } });
+      await renderThread();
+      await within(await findReplies()).findByText('First reply');
+      serverConnect();
+
+      serverPush('post:deleted', { postId: 'p3' });
+
+      expect(texts(replies())).toEqual([
+        'This post was deleted',
+        expect.stringContaining('Second reply'),
+      ]);
+      expect(screen.getByRole('form', { name: 'Reply' })).toBeInTheDocument();
     });
   });
 

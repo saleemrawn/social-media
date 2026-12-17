@@ -18,6 +18,7 @@ export type LikeTarget = Pick<PostDTO, 'id' | 'likeCount' | 'likedByMe'>;
  *
  * The post stays subscribed while this is mounted, so others' likes move the count live
  * (`post:like_count`, spec section 8). A push carries only the count: `likedByMe` stays.
+ * `useDeletePost` relies on the same subscription for `post:deleted`.
  */
 export function useLike({ id, likeCount, likedByMe }: LikeTarget) {
   const [snapshot, setSnapshot] = useState<LikeSnapshot>(() => ({ likeCount, likedByMe }));

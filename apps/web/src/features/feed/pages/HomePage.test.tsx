@@ -219,7 +219,20 @@ describe('HomePage', () => {
     expect(await screen.findByText('Post deleted')).toBeVisible();
   });
 
-  test('subscribes the posts it shows, so their like counts are live', async () => {
+  test('keeps a post its author deletes in place, as a tombstone', async () => {
+    serveFeed({ '': feedPage([FIRST, SECOND]) });
+    await renderHome();
+    await waitFor(() => expect(postTexts()).toEqual(['First post', 'Second post']));
+    serverConnect();
+
+    serverPush('post:deleted', { postId: 'p1' });
+
+    expect(within(feed()).getAllByRole('listitem')[0]).toHaveTextContent('This post was deleted');
+    expect(within(feed()).getByText('Second post')).toBeInTheDocument();
+    expect(within(feed()).queryByText('First post')).not.toBeInTheDocument();
+  });
+
+  test('subscribes the posts it shows, so their like counts and deletes are live', async () => {
     serveFeed({ '': feedPage([FIRST, SECOND]) });
     await renderHome();
     serverConnect();
