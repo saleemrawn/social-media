@@ -18,6 +18,7 @@ describe('REALTIME_EVENTS', () => {
       NOTIFICATION_UNREAD_COUNT: 'notification:unread_count',
       FEED_NEW_POST: 'feed:new_post',
       POST_LIKE_COUNT: 'post:like_count',
+      POST_DELETED: 'post:deleted',
       POST_SUBSCRIBE: 'post:subscribe',
       POST_UNSUBSCRIBE: 'post:unsubscribe',
     });

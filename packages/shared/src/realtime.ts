@@ -8,6 +8,7 @@ export const REALTIME_EVENTS = Object.freeze({
   NOTIFICATION_UNREAD_COUNT: 'notification:unread_count',
   FEED_NEW_POST: 'feed:new_post',
   POST_LIKE_COUNT: 'post:like_count',
+  POST_DELETED: 'post:deleted',
   POST_SUBSCRIBE: 'post:subscribe',
   POST_UNSUBSCRIBE: 'post:unsubscribe',
 } as const);
@@ -32,6 +33,11 @@ export interface PostLikeCountEvent {
   likeCount: number;
 }
 
+/** `post:deleted`: a subscribed post was deleted by its author. */
+export interface PostDeletedEvent {
+  postId: string;
+}
+
 /** `post:subscribe` and `post:unsubscribe`. */
 export interface PostSubscriptionRequest {
   postIds: string[];
@@ -49,6 +55,7 @@ export interface ServerToClientEvents {
   [REALTIME_EVENTS.NOTIFICATION_UNREAD_COUNT]: (event: UnreadCountResponse) => void;
   [REALTIME_EVENTS.FEED_NEW_POST]: (event: FeedNewPostEvent) => void;
   [REALTIME_EVENTS.POST_LIKE_COUNT]: (event: PostLikeCountEvent) => void;
+  [REALTIME_EVENTS.POST_DELETED]: (event: PostDeletedEvent) => void;
 }
 
 /** Events the client sends. The server answers each through the acknowledgement callback. */
